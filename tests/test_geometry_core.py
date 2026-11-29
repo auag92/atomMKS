@@ -18,20 +18,28 @@ import numpy as np
 import pytest
 from scipy import ndimage
 
-from atommks.geometry import RADII, F_at, distance_field, lcd
+from atommks import ch4_config
+from atommks.geometry import F_at, distance_field, lcd
 from atommks.percolation import limiting_diameters, percolation_brackets, winding
 
-H = 0.1
+# Every radius, spacing, reference value and tolerance comes from config/ch4_validation.toml
+# (or the file named by ATOMMKS_CH4_CONFIG). Change it there and rerun; see that file's header.
+CFG = ch4_config.load()
+RADII = CFG.radii
+H = CFG.h_production
+TOL = CFG.tol
 PERIODIC = (True, True, True)
 IZA_DIR = Path(__file__).parents[1] / "datasets" / "iza_zeolites"
-# IZA database, europe.iza-structure.org/IZA-SC/framework.php?ID=<n>, read 2026-11-28 and
-# re-read independently the same day. Included sphere; free sphere along a, b, c (Å).
-# Cell settings checked: every CIF has the IZA page's a, b, c, angles, and 3 x FD x V atoms.
-# Every number here is 0.06 Å above the grid-free value for 1.35 Å spheres on these CIFs, and
-# 0.06 Å above the IZA-style columns archived in master-pld/PLD_list_zeo_hal.csv (logbook A1).
-IZA = {"MFI": (6.36, 4.70, 4.46, 4.46), "LTA": (11.05, 4.21, 4.21, 4.21), "FAU": (11.24, 7.35, 7.35, 7.35),
-       "CHA": (7.37, 3.72, 3.72, 3.72), "DDR": (7.66, 3.65, 3.65, 2.63), "AFI": (8.30, 2.22, 2.22, 7.42)}
+# T8 reference: the IZA page values (config [reference.iza_page]) under the configured mode.
+# "geometry_1.35" subtracts iza_offset_A = 0.06 Å: the IZA numbers sit 0.06 Å above the
+# grid-free 1.35 Å hard-sphere value of these CIFs (logbook A1; checked independently in the
+# kickoff logbook). "iza_page" uses the printed values unchanged.
+IZA_PAGE = CFG.iza_page
+REFERENCE = CFG.reference
 
+
+def field(atoms, h=H):
+    return distance_field(atoms, h, radii=RADII, r_cut=CFG.r_cut)
 
 def read_iza(fw):
     with warnings.catch_warnings():
@@ -41,8 +49,8 @@ def read_iza(fw):
 
 def describe(atoms, h=H):
     """(LCD, [PLD_a, PLD_b, PLD_c]) in Å."""
-    F, grid = distance_field(atoms, h)
-    return lcd(atoms, F, grid)[0], limiting_diameters(F, grid.pbc)
+    F, grid = field(atoms, h)
+    return lcd(atoms, F, grid, radii=RADII, r_cut=CFG.r_cut)[0], limiting_diameters(F, grid.pbc, tol=CFG.bisection_tol)
 
 
 @functools.cache
@@ -101,7 +109,8 @@ def simple_cubic(cell):
 
 def test_T2_simple_cubic():
     L, P = simple_cubic("cubic")
-    assert abs(L - LCD_SC) <= 0.2 and close(P, [PLD_SC] * 3, 0.2)
+    tol = TOL["T2_T3_known_crystal_A"]
+    assert abs(L - LCD_SC) <= tol and close(P, [PLD_SC] * 3, tol)
 
 
 def test_T3_tilted_cell():
@@ -121,7 +130,7 @@ def test_T3_field_matches_brute_force_in_triclinic_cell():
     radii = np.array([RADII[s] for s in atoms.get_chemical_symbols()])
     d = np.linalg.norm(points[:, None, None, :] - images[None], axis=-1)  # (point, atom, shift)
     brute = (d.min(axis=2) - radii).min(axis=1)
-    assert np.allclose(F_at(atoms, points), brute, atol=1e-9)
+    assert np.allclose(F_at(atoms, points, radii=RADII), brute, atol=1e-9)
 
 
 # T5: blocked, open, and the winding algorithm on small masks -----------------------------
@@ -150,7 +159,7 @@ def test_T5_diagonal_channel_winds_along_a_and_b():
 @pytest.fixture(scope="module")
 def mfi():
     atoms = read_iza("MFI")
-    F, grid = distance_field(atoms, H)
+    F, grid = field(atoms, H)
     return atoms, F, grid, describe_iza("MFI", H)
 
 
@@ -181,7 +190,7 @@ def test_T6_recell_a_plus_b(mfi):
     basis, so PLD along b' is the original crystal's free sphere for loops with n2 != n1, not
     PLD_b. In MFI the a channel (4.6 Å) winds along b', so PLD_b' > PLD_b by about 0.23 Å."""
     atoms, F, grid, (L0, _) = mfi
-    expected = limiting_diameters(F, grid.pbc, directions=[(1, 0, 0), (-1, 1, 0), (0, 0, 1)])
+    expected = limiting_diameters(F, grid.pbc, tol=CFG.bisection_tol, directions=[(1, 0, 0), (-1, 1, 0), (0, 0, 1)])
     cell = atoms.cell[:]
     recelled = ase.Atoms(atoms.get_chemical_symbols(), positions=atoms.positions,
                          cell=[cell[0] + cell[1], cell[1], cell[2]], pbc=True)
@@ -197,18 +206,20 @@ def test_T7_convergence(fw):
     """Successive differences (h = 0.2 -> 0.1 -> 0.05 Å) shrink, and the last is below 0.1 Å.
     The spec's condition, kept as written. Sampling bias depends on where voxel centres fall
     relative to the window, not only on h, so it can fail for a correct field (logbook A1)."""
-    v = {h: [describe_iza(fw, h)[0], *describe_iza(fw, h)[1]] for h in (0.2, 0.1, 0.05)}
-    d1 = np.abs(np.subtract(v[0.1], v[0.2]))
-    d2 = np.abs(np.subtract(v[0.05], v[0.1]))
-    print(f"\nT7 {fw}: values {v}\n  |0.1-0.2| = {d1.round(4)}  |0.05-0.1| = {d2.round(4)}")
-    assert np.all(d2 < 0.1) and np.all(d2 <= d1)
+    v = {h: [describe_iza(fw, h)[0], *describe_iza(fw, h)[1]] for h in CFG.h_convergence}
+    h0, h1, h2 = CFG.h_convergence
+    d1 = np.abs(np.subtract(v[h1], v[h0]))
+    d2 = np.abs(np.subtract(v[h2], v[h1]))
+    print(f"\nT7 {fw}: values {v}\n  |h1-h0| = {d1.round(4)}  |h2-h1| = {d2.round(4)}")
+    assert np.all(d2 < TOL["T7_last_step_A"]) and np.all(d2 <= d1)
 
 
-@pytest.mark.parametrize("fw", list(IZA))
+@pytest.mark.parametrize("fw", list(REFERENCE))
 def test_T8_published_values(fw):
     L, P = describe_iza(fw, H)
-    print(f"\nT8 {fw}: LCD {L:.3f} PLD {np.round(P, 3)}  IZA {IZA[fw]}")
-    assert close([L, *P], IZA[fw], 0.2)
+    print(f"\nT8 {fw} [{CFG.reference_mode}]: LCD {L:.3f} PLD {np.round(P, 3)}  "
+          f"reference {REFERENCE[fw]}  IZA page {IZA_PAGE[fw]}")
+    assert close([L, *P], REFERENCE[fw], TOL["T8_published_A"])
 
 
 # T10: exact winding against the tiling method --------------------------------------------
@@ -253,8 +264,8 @@ ORTHOGONAL = [p.stem for p in sorted(IZA_DIR.glob("*.cif")) if np.allclose(_angl
 def test_T10_exact_vs_tiling(fw):
     """On the brackets found by the exact method, the tiling method must give the same answer:
     winds at lo, does not wind at hi, and no channel where the exact method finds none."""
-    F, grid = distance_field(read_iza(fw), H)
-    brackets = percolation_brackets(F, grid.pbc)
+    F, grid = field(read_iza(fw), H)
+    brackets = percolation_brackets(F, grid.pbc, tol=CFG.bisection_tol)
     for axis, b in enumerate(brackets):
         if b is None:
             assert not winds_tiling(F > 0, axis), (fw, axis)

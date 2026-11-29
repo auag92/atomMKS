@@ -1,0 +1,50 @@
+# Chapter 4 validation settings: the one place these numbers live.
+#
+# To change a choice and redo the analysis:
+#   1. edit a value below (or copy this file and point ATOMMKS_CH4_CONFIG at the copy);
+#   2. rerun, in code/atomMKS:
+#        uv run pytest -m "slow or not slow"                 # tests T1-T10
+#        uv run python scripts/ch4/geometry_core_checks.py    # six-framework table
+#      and any later Chapter 4 script (Zeo++ table, descriptors), which read this file too.
+# Every output records this file's SHA-256 and the reference mode it used.
+
+[geometry]
+# Hard-sphere radii in Å. Si and O 1.35: the IZA convention. H 1.20: slab silanols.
+radii_A = { Si = 1.35, O = 1.35, H = 1.20 }
+r_cut_A = 12.0
+h_production_A = 0.1        # grid spacing for descriptor runs and T8
+h_validation_A = 0.05       # grid spacing for the Zeo++ validation table
+h_convergence_A = [0.2, 0.1, 0.05]   # T7
+bisection_tol_r_A = 0.005   # bisection resolution on the sphere radius (diameter resolution 0.01 Å)
+
+[reference]
+# Which numbers T8 (and A2's comparison with published values) treats as the answer.
+#   "geometry_1.35" : the IZA page values minus iza_offset_A. On the six frameworks below this
+#                     equals the grid-free 1.35 Å hard-sphere value of the IZA CIFs to about
+#                     0.005 Å, and equals the IZA-style columns archived in
+#                     archive/.../master-pld/PLD_list_zeo_hal.csv. Chosen by Apaar, 2026-11-29.
+#   "iza_page"      : the IZA page values exactly as printed (iza_offset_A ignored).
+# If radii_A changes, "geometry_1.35" no longer describes these numbers; recompute the offset.
+mode = "geometry_1.35"
+iza_offset_A = 0.06
+
+[reference.iza_page]
+# Included sphere; free sphere along a, b, c (Å), from
+# https://europe.iza-structure.org/IZA-SC/framework.php?ID=<n> (MFI 149, LTA 138, FAU 93, CHA 65,
+# DDR 70, AFI 25), read 2026-11-28 twice, independently. Every CIF in datasets/iza_zeolites has
+# the page's cell and 3 x FD x V atoms (logbook A1).
+MFI = [6.36, 4.70, 4.46, 4.46]
+LTA = [11.05, 4.21, 4.21, 4.21]
+FAU = [11.24, 7.35, 7.35, 7.35]
+CHA = [7.37, 3.72, 3.72, 3.72]
+DDR = [7.66, 3.65, 3.65, 2.63]
+AFI = [8.30, 2.22, 2.22, 7.42]
+
+[tolerances]
+# Pass conditions, in Å unless noted. Spec: notes/ch4_atommks_rebuild_spec.md §5 and §6.2.
+T2_T3_known_crystal_A = 0.2     # T2 within 0.2; T3 within 2h of T2
+T7_last_step_A = 0.1            # T7: last successive difference below this (condition under review)
+T8_published_A = 0.2            # T8: every value within this of the reference, at h_production
+zeopp_diameter_A = 0.15         # A2: |atomMKS - Zeo++| for a diameter to count as agreeing
+zeopp_fraction_within = 0.95    # A2: share of diameters that must agree
+zeopp_channel_agreement = 0.99  # A2: share of axes with the same channel / no-channel verdict
