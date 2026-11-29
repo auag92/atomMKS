@@ -203,7 +203,7 @@ def fig_bulk_profiles(out: Path) -> None:
         ax.set_title(f"{fw} along {c['axis']}: {desc}", loc="left", fontsize=8)
         print(f"  {fw}: axis {c['axis']} pld {d['pld']:.4f} lcd {d['lcd']:.4f} length {c['length']} "
               f"tortuosity {c['tortuosity']} 2min {2 * c['min']:.4f} n {len(prof)}")
-    axes[0].set_ylabel("local diameter $2\psi$ along the path (Å)")
+    axes[0].set_ylabel(r"local diameter $2\psi$ along the path (Å)")
     axes[0].set_ylim(0, 12)
     fig.supxlabel("arc length along the channel, one period (Å)", fontsize=9, y=0.02)
     fig.tight_layout()
@@ -336,7 +336,7 @@ def fig_similarity(out: Path) -> None:
         ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.28), fontsize=7, handlelength=1.5)
         print(f"  {short(qid)}: nearest {short(nn['neighbour'])} d={nn['distance']}; "
               f"draft {short(dr['draft_neighbour'])} d={dr['distance']} rank {dr['rank_any']}")
-    axes[0].set_ylabel("local diameter $2\psi$ along the path (Å)")
+    axes[0].set_ylabel(r"local diameter $2\psi$ along the path (Å)")
     save(fig, out, "ch4_similarity.pdf")
 
 
