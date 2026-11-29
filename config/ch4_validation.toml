@@ -123,3 +123,4 @@ zeopp_diameter_A = 0.15         # A2: |atomMKS - Zeo++| for a diameter to count 
 zeopp_fraction_within = 0.95    # A2: share of diameters that must agree
 zeopp_channel_agreement = 0.99  # A2: share of axes with the same channel / no-channel verdict
 reference_tools_diameter_A = 0.15  # A2b: |a - b| for a diameter to agree, for PoreBlazer and mofography (and their pairs with Zeo++); same value as zeopp_diameter_A
+A1b_controls_vs_zeopp_A = 0.002  # A1b: refined PLD_i against Zeo++ on the ten frameworks that exposed refinement failures (h_production)

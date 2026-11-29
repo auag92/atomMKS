@@ -394,6 +394,28 @@ def test_A1b_CON_included_sphere(h):
     assert L >= old
 
 
+ZEOPP_V1 = Path(__file__).parents[3] / "data" / "derived" / "zeopp_reference_v1" / "iza.csv"
+# Frameworks whose 231-framework run exposed a refinement failure while A1b was developed (logbook
+# 2026-11-29_A1b-refinement): tiny maxima of F between two saddles (ITN, TON, CON), saddles just
+# beyond 3h of the grid pass (AEN, RWR), grid basins inside windows (MON, BCT, OSO, SOS), and a
+# merged-basin offset sign (ISV). Zeo++ is self-consistent on all their axes.
+A1B_CONTROLS = ["AEN", "BCT", "CON", "ISV", "ITN", "MON", "OSO", "RWR", "SOS", "TON"]
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(not ZEOPP_V1.exists(), reason="needs data/derived/zeopp_reference_v1/iza.csv")
+@pytest.mark.parametrize("fw", A1B_CONTROLS)
+def test_A1b_controls_match_zeopp(fw):
+    """Refined PLD_a/b/c at h_production within A1b_controls_vs_zeopp_A of Zeo++ (same 1.35 Å radii)."""
+    import csv
+    with open(ZEOPP_V1) as fh:
+        row = next(r for r in csv.DictReader(fh) if r["framework"] == fw)
+    zeopp = [float(row[f"zeopp_df_{a}"]) for a in "abc"]
+    _, P = describe_iza(fw, H)
+    print(f"\nA1b control {fw}: refined {np.round(P, 5)}  Zeo++ {zeopp}")
+    assert all(abs(p - z) <= TOL["A1b_controls_vs_zeopp_A"] for p, z in zip(P, zeopp))
+
+
 # Packaging -------------------------------------------------------------------------------
 
 def test_core_imports_without_legacy_extra():

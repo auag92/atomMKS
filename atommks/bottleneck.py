@@ -317,9 +317,12 @@ class _GraphView:
         self.n_nodes = bg.n_nodes
         p = bg.pairs
         a, b, d, pa = p["a"].astype(np.int64), p["b"].astype(np.int64), p["d"].astype(np.int64), p["pa"].astype(np.int64)
+        # disp[x]: where x's reference copy sits in its root's frame (x's copy displaced by disp[x] is part
+        # of the root's copy). So a voxel of x's copy displaced by P is in the root's copy displaced by
+        # P - disp[x]; an edge "b's copy displaced by d touches a's" becomes d + disp[a] - disp[b].
         a2, b2 = root[a], root[b]
         d2 = disp[a] + d - disp[b]
-        pa2 = pa + disp[a]
+        pa2 = pa - disp[a]
         keep = (a2 != b2) | np.any(d2 != 0, axis=1)
         a2, b2, d2, pa2 = a2[keep], b2[keep], d2[keep], pa2[keep]
         s, xa, xb = p["s"][keep], p["xa"][keep], p["xb"][keep]
@@ -344,7 +347,7 @@ class _GraphView:
         out = node.copy()
         out[ok] = self.root[node[ok]]
         P = P.copy()
-        P[ok] += self.disp[node[ok]]
+        P[ok] -= self.disp[node[ok]]
         return out, P
 
 
