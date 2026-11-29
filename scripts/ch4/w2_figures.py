@@ -12,6 +12,8 @@ Reads existing files under data/derived/ only. It runs no analysis: every plotte
 column of a table that an earlier queue item wrote and the orchestrator checked (PROGRESS C4-*).
 Each figure function names its input files and PROGRESS rows, and prints the few numbers that
 the thesis text quotes beside the figure, so the text can be checked against the plot.
+Notation: the thesis writes the distance field as psi (Chapter 3 already uses F); the descriptor
+files call it F. Profiles in the JSONs are radii, so the figures plot 2 psi, a local diameter.
 
 Run from code/atomMKS:
     uv run scripts/ch4/w2_figures.py [--out=DIR]
@@ -192,7 +194,7 @@ def fig_bulk_profiles(out: Path) -> None:
     for ax, (fw, desc) in zip(axes, fws):
         d = json.loads(use(f"iza_descriptors_v1/json/{fw}.json").read_text())
         c = d["channel"]
-        prof = 2 * np.asarray(c["profile"], dtype=float)  # radius F -> diameter 2F
+        prof = 2 * np.asarray(c["profile"], dtype=float)  # radius psi (code: F) -> diameter 2 psi
         s = np.arange(len(prof)) * c["spacing"]
         ax.plot(s, prof, color=BLUE, lw=1.4)
         ax.axhline(d["pld"], color=ORANGE, lw=0.9)
@@ -201,7 +203,7 @@ def fig_bulk_profiles(out: Path) -> None:
         ax.set_title(f"{fw} along {c['axis']}: {desc}", loc="left", fontsize=8)
         print(f"  {fw}: axis {c['axis']} pld {d['pld']:.4f} lcd {d['lcd']:.4f} length {c['length']} "
               f"tortuosity {c['tortuosity']} 2min {2 * c['min']:.4f} n {len(prof)}")
-    axes[0].set_ylabel("diameter $2F$ along the path (Å)")
+    axes[0].set_ylabel("local diameter $2\psi$ along the path (Å)")
     axes[0].set_ylim(0, 12)
     fig.supxlabel("arc length along the channel, one period (Å)", fontsize=9, y=0.02)
     fig.tight_layout()
@@ -334,7 +336,7 @@ def fig_similarity(out: Path) -> None:
         ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.28), fontsize=7, handlelength=1.5)
         print(f"  {short(qid)}: nearest {short(nn['neighbour'])} d={nn['distance']}; "
               f"draft {short(dr['draft_neighbour'])} d={dr['distance']} rank {dr['rank_any']}")
-    axes[0].set_ylabel("diameter $2F$ along the path (Å)")
+    axes[0].set_ylabel("local diameter $2\psi$ along the path (Å)")
     save(fig, out, "ch4_similarity.pdf")
 
 
