@@ -76,9 +76,11 @@ def to_p1(src, dst):
     atoms, msgs = read_quiet(src)
     ase.io.write(dst, atoms, format="cif")
     back, _ = read_quiet(dst)
+    dfrac = back.get_scaled_positions() - atoms.get_scaled_positions()
+    dfrac -= np.round(dfrac)  # periodic: 0.99999999 and 0.0 are the same coordinate
     same = (back.get_chemical_symbols() == atoms.get_chemical_symbols()
             and np.allclose(back.cell[:], atoms.cell[:], atol=1e-8)
-            and np.allclose(back.get_scaled_positions() % 1.0, atoms.get_scaled_positions() % 1.0, atol=1e-8))
+            and bool(np.abs(dfrac).max() < 1e-8))
     text = src.read_text(errors="replace")
     sg = re.search(r"_symmetry_space_group_name_H-M\s+'([^']+)'", text)
     return {"ase_warnings": " | ".join(msgs), "p1_roundtrip_identical": bool(same),
@@ -156,6 +158,9 @@ def compare(row):
     ok = row["zeopp_di"] is not None  # a Zeo++ failure counts as a miss everywhere
     row["diff_lcd"] = round(row["atommks_lcd"] - row["zeopp_di"], 5) if ok else None
     row["lcd_within"] = ok and abs(row["diff_lcd"]) <= tol
+    plds = [row[f"atommks_pld_{a}"] for a in AXES if row[f"atommks_pld_{a}"] is not None]
+    row["atommks_pld"] = max(plds) if plds else None  # spec §3: PLD = max_i PLD_i, compare with Zeo++ Df
+    row["diff_pld_max"] = round(row["atommks_pld"] - row["zeopp_df"], 5) if (plds and ok and row["zeopp_df"] > 0) else None
     for a in AXES:
         z, m = row[f"zeopp_df_{a}"], row[f"atommks_pld_{a}"]
         cz, cm = channel(z, True), channel(m, False)
@@ -198,7 +203,9 @@ def acceptance(rows):
                                  "denominator": "axes where Zeo++ finds a channel (Df_i > 0); atomMKS None there is a miss"},
         "channel_agreement": {"agree": ch_ok, "n": len(all_axes), "share": round(ch_ok / len(all_axes), 4),
                               "threshold": need_ch, "pass": ch_ok / len(all_axes) >= need_ch},
-        "difference_atommks_minus_zeopp": {"lcd": dist(diffs_lcd), "pld_axes_with_channel": dist(diffs_pld)},
+        "difference_atommks_minus_zeopp": {"lcd": dist(diffs_lcd), "pld_axes_with_channel": dist(diffs_pld),
+                                           "pld_max_vs_df": dist(np.array([r["diff_pld_max"] for r in rows
+                                                                            if r["diff_pld_max"] is not None]))},
         "by_cell": by_cell,
     }
 
