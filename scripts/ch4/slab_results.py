@@ -153,6 +153,41 @@ def window(task):
             "n_H_slab": int(len(hs)), "n_silanol_O": len(o_h)}
 
 
+def component_extent(task):
+    """Evidence for a positive Δ: in the PARENT, the components of {F >= r} at the slab's channel floor
+    r = pld_through/2 - h (grid, production h). For components that do not wind along the slab's axis,
+    the largest height extent along the slab normal (unwrapped through the periodic images). If it
+    exceeds the slab thickness, a pore region that is finite along the axis in the bulk is taller than
+    the slab, so both surfaces cut it open."""
+    sid, fw, axis, pld_through = task
+    from atommks.geometry import distance_field
+    from atommks.percolation import periodic_components
+
+    cfg = ch4_config.load()
+    par = read(PARENT_DIR / f"zz_{fw}ff.cif")
+    F, grid = distance_field(par, cfg.h_production, radii=cfg.radii, r_cut=cfg.r_cut)
+    r = pld_through / 2 - grid.h
+    labels, width, comp, pot, loops = periodic_components(F >= r, (True, True, True))
+    i = "abc".index(axis)
+    C = np.asarray(grid.cell, float)
+    j, k = [t for t in range(3) if t != i]
+    nrm = np.cross(C[j], C[k])
+    nrm /= np.linalg.norm(nrm)
+    n = np.array(F.shape)
+    home = labels[1:-1, 1:-1, 1:-1]
+    idx = np.argwhere(home > 0)
+    L = home[tuple(idx.T)]
+    frac = (idx + 0.5) / n + pot[L]
+    z = (frac @ C) @ nrm
+    cm = comp[L]
+    winds = {int(c) for c, ds in loops.items() if any(d[i] != 0 for d in ds)}
+    ext = pd.DataFrame({"c": cm, "z": z}).groupby("c")["z"].agg(lambda v: v.max() - v.min())
+    nonw = ext[[c not in winds for c in ext.index]]
+    return {"id": sid, "floor_r_A": round(r, 4), "parent_winds_along_axis_at_floor": bool(winds),
+            "max_height_extent_nonwinding_A": round(float(nonw.max()), 3) if len(nonw) else None,
+            "parent_period_normal_A": round(float(abs(C[i] @ nrm)), 3)}
+
+
 def main():
     flags = {a.split("=")[0]: (a.split("=", 1)[1] if "=" in a else True) for a in sys.argv[1:] if a.startswith("--")}
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -225,12 +260,19 @@ def main():
     with get_context("spawn").Pool(procs) as pool:
         win = pd.DataFrame(pool.map(window, list(top["id"])))
     top = top.merge(win, on="id")
+    pos = top[top["delta"] > 0]
+    with get_context("spawn").Pool(procs) as pool:
+        ext = pd.DataFrame(pool.map(component_extent, list(zip(pos["id"], pos["framework"], pos["parent_axis"],
+                                                                pos["pld_through"]))))
+    top = top.merge(ext, on="id", how="left") if len(ext) else top
     top["cause"] = np.where(top["delta"] > 0, "cage cut open",
                             np.where(top["window_has_termination"], "channel narrowed by surface terminations",
                                      "the bulk channel does not cross the slab"))
     top[["id", "framework", "index", "pld_through", "pld_through_recomputed", "parent_pld_axis", "delta", "cause",
          "thickness_x", "parent_cell_length_axis", "height_of_min_A", "dist_to_nearest_surface_plane_A",
-         "window_atoms", "window_has_termination", "termination_atoms", "F_min_path"]].rename(
+         "window_atoms", "window_has_termination", "termination_atoms", "F_min_path", "surface_distance_min_check",
+         "floor_r_A", "parent_winds_along_axis_at_floor", "max_height_extent_nonwinding_A",
+         "parent_period_normal_A"]].rename(
         columns={"thickness_x": "thickness"}).to_csv(out / "s3_top10.csv", index=False)
 
     # S4 ------------------------------------------------------------------------------------------------
@@ -258,7 +300,9 @@ def main():
     for name, t in (("S1", s1), ("S2", s2), ("S3", s3), ("S4", s4)):
         print(f"--- {name}\n{t.to_string()}")
     print(json.dumps(s3_counts, indent=1))
-    print(top[["id", "delta", "cause", "height_of_min_A", "thickness_x", "window_atoms", "termination_atoms"]].to_string())
+    print(top[["id", "delta", "cause", "height_of_min_A", "thickness_x", "window_atoms", "termination_atoms",
+               "parent_winds_along_axis_at_floor", "max_height_extent_nonwinding_A", "parent_period_normal_A",
+               "F_min_path", "surface_distance_min_check"]].to_string())
 
 
 if __name__ == "__main__":
