@@ -104,7 +104,10 @@ def zeopp(p1, res, log):
 def atommks_pld(p1):
     a = read(p1)
     s, info = prepare_slab(a, min_vacuum=CFG.min_vacuum, radii=CFG.radii)
-    moved = float(np.abs(s.get_positions() - a.get_positions()).max())
+    # prepare_slab moves atoms by lattice vectors (and pads nothing here), so compare modulo the lattice
+    df = s.get_scaled_positions(wrap=False) - a.get_scaled_positions(wrap=False)
+    df -= np.round(df)
+    moved = float(np.linalg.norm(df @ np.asarray(a.cell[:], float), axis=1).max())
     F, grid = distance_field(s, CFG.h_production, radii=CFG.radii, r_cut=CFG.r_cut, workers=1)
     p, inf = free_sphere_diameters(s, F, grid, radii=CFG.radii, r_cut=CFG.r_cut, tol=CFG.bisection_tol,
                                    directions=[(0, 0, 1)], refine=CFG.pld_refine,
