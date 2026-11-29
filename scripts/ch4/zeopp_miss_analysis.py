@@ -2,8 +2,11 @@
 
 Run from code/atomMKS, after scripts/ch4/zeopp_reference.py:
     uv run python scripts/ch4/zeopp_miss_analysis.py [OUT_DIR] [--allow-dirty] [--ref=DIR] [--extra=LTA,MFI]
+        [--network-only=PAU,MWF] [--procs=4]
 Default OUT_DIR: <workspace>/data/derived/zeopp_miss_analysis_v1 (needs a clean commit).
---extra adds frameworks without a miss (e.g. LTA, the known Zeo++ per-axis quirk) as controls.
+--extra adds frameworks without a miss as controls (all four quantities); --network-only adds
+controls that get checks 1-2 only (cells too large for eight extra grids). Writes checks.csv
+(one row per framework and quantity), per_framework.json, provenance.json, nt2/.
 
 For each framework with a miss, three independent checks, all grid-free except (3):
   1. Zeo++ Voronoi network (network -ha <setting> -r radii.rad -nt2): every node radius is compared
@@ -186,32 +189,46 @@ def shifted_plds(fw):
 
 
 def classify(q, row, net, shifts, tol):
-    """A first reading of the cause; the README states the final one."""
+    """A first, rule-based reading of each comparison (resolution 0.001 Å); the README gives the final one."""
+    eps = 0.001
     if q == "lcd":
-        z, m = float(row["zeopp_di"]), float(row["atommks_lcd"])
-        f_node = net["net_di_F_at_node"]
-        if abs(f_node - z) > tol and abs(f_node - m) <= tol:
-            return "Zeo++ quirk: its largest node's radius differs from the clearance F there (high-accuracy sphere clusters)"
-        return "unresolved"
+        z, m, f_node = float(row["zeopp_di"]), float(row["atommks_lcd"]), net["net_di_F_at_node"]
+        parts = []
+        if abs(f_node - z) > eps:
+            parts.append(f"Zeo++ Di {z:.4f} but the clearance at its largest node is 2F = {f_node:.4f} (node radius is not the clearance)")
+        if m > z + eps:
+            parts.append(f"atomMKS's refined centre is a real point with 2F = {m:.4f} > Zeo++ Di: Zeo++ misses the true maximum")
+        elif m < f_node - eps:
+            parts.append("atomMKS's refined LCD is below the clearance at Zeo++'s node: the refinement missed the global maximum")
+        else:
+            parts.append("atomMKS equals the clearance at Zeo++'s largest node")
+        return "; ".join(parts)
     a = q[-1]
     if q.startswith("channel"):
-        return "channel disagreement: see network check"
+        return "channel disagreement: see the network check"
     z, m = float(row[f"zeopp_df_{a}"]), float(row[f"atommks_pld_{a}"])
-    ver, own = net[f"verified_df_{a}"], net[f"net_df_{a}"]
-    best_shift = max(s[f"pld_{a}"] for s in shifts if s[f"pld_{a}"] is not None)
-    if own is not None and abs(own - z) > 0.005:
-        zeo_note = f"Zeo++ -resex {z:.4f} differs from the max-bottleneck path on its own network {own:.4f}; "
+    own, ver = net[f"net_df_{a}"], net[f"verified_df_{a}"]
+    vals = [s[f"pld_{a}"] for s in shifts if s[f"pld_{a}"] is not None]
+    parts = []
+    if own is not None and abs(own - z) > eps:
+        parts.append(f"Zeo++ -resex {z:.4f} differs from the max-bottleneck path on its own network ({own:.4f})")
+    if own is not None and ver is not None and own - ver > eps:
+        parts.append(f"that path's stated edge radii exceed the sampled clearance by {own - ver:.4f} in diameter")
+    if ver is None:
+        return "; ".join(parts + ["no verified network value"])
+    d = m - ver
+    if d < -eps:
+        txt = f"atomMKS {abs(d):.4f} below the verified path: grid sampling"
+        if vals:
+            txt += f" (8 half-voxel-shifted grids give {min(vals):.4f}-{max(vals):.4f})"
+        parts.append(txt)
+    elif d > eps:
+        parts.append(f"atomMKS {d:.4f} above the verified network path: the network misses a wider path, or the grid cuts a corner")
     else:
-        zeo_note = ""
-    if ver is not None and m < ver - tol:
-        if best_shift >= ver - tol:
-            return zeo_note + "grid bias: voxel centres miss the window; a half-voxel shift recovers it"
-        return zeo_note + "atomMKS low beyond grid alignment: investigate"
-    if ver is not None and m > ver + tol:
-        return zeo_note + "atomMKS above a verified path value: investigate (Zeo++ network may miss a path, or grid corner-cutting)"
-    if ver is not None and abs(m - ver) <= tol:
-        return zeo_note + "Zeo++ quirk: atomMKS agrees with the verified network path, Zeo++'s reported value does not"
-    return zeo_note + "unresolved"
+        parts.append("atomMKS equals the verified network path")
+    if abs(m - z) > tol:
+        parts.append("MISS")
+    return "; ".join(parts)
 
 
 def main():
@@ -224,42 +241,49 @@ def main():
         with open(REF / "misses.csv") as fh:
             miss_rows = list(csv.DictReader(fh))
     extra = [x for x in str(FLAGS.get("--extra", "")).split(",") if x]
-    fws = sorted({r["framework"] for r in miss_rows} | set(extra))
+    net_only = [x for x in str(FLAGS.get("--network-only", "")).split(",") if x]  # cells too big for 8 grids
+    fws = sorted({r["framework"] for r in miss_rows} | set(extra) | set(net_only))
     t0 = time.perf_counter()
     nets = {fw: network_check(fw) for fw in fws}
     with ProcessPoolExecutor(max_workers=PROCS) as pool:
-        shifts = dict(pool.map(shifted_plds, fws))
+        shifts = dict(pool.map(shifted_plds, [fw for fw in fws if fw not in net_only]))
+    shifts |= {fw: [] for fw in net_only}
     tol = CFG.tol["zeopp_diameter_A"]
-    analysed = []
-    for r in miss_rows:
-        fw, q = r["framework"], r["quantity"]
-        a = q[-1]
-        sh = shifts[fw]
-        rec = {**r, **{k: v for k, v in nets[fw].items()}}
-        if q.startswith("pld") or q.startswith("channel"):
-            vals = [s[f"pld_{a}"] for s in sh if s[f"pld_{a}"] is not None]
-            rec |= {"atommks_shift_min": min(vals) if vals else None, "atommks_shift_max": max(vals) if vals else None}
+    missed = {(r["framework"], r["quantity"]) for r in miss_rows}
+    items = sorted(missed | {(fw, q) for fw in extra + net_only for q in ("lcd", "pld_a", "pld_b", "pld_c")})
+    checks = []
+    for fw, q in items:
+        r, net, sh, a = table[fw], nets[fw], shifts[fw], q[-1]
+        if q == "lcd":
+            z, m, own, ver = r["zeopp_di"], r["atommks_lcd"], net["net_di"], net["net_di_F_at_node"]
+            vals = [s["lcd"] for s in sh]
         else:
-            rec |= {"atommks_shift_min": min(s["lcd"] for s in sh), "atommks_shift_max": max(s["lcd"] for s in sh)}
-        rec["cause_rule"] = classify(q, table[fw], nets[fw], sh, tol)
-        analysed.append(rec)
-    if analysed:
-        keys = list(dict.fromkeys(k for rec in analysed for k in rec))
-        with open(OUT / "misses_analysed.csv", "w", newline="") as fh:
-            w = csv.DictWriter(fh, fieldnames=keys)
-            w.writeheader()
-            w.writerows(analysed)
+            z, m, own, ver = r[f"zeopp_df_{a}"], r[f"atommks_pld_{a}"], net[f"net_df_{a}"], net[f"verified_df_{a}"]
+            vals = [s[f"pld_{a}"] for s in sh if s[f"pld_{a}"] is not None]
+        checks.append({"framework": fw, "quantity": q, "is_miss": (fw, q) in missed, "cell": r["cell"],
+                       "zeopp": z, "atommks": m, "atommks_minus_zeopp": round(float(m) - float(z), 5) if m and z else None,
+                       "zeopp_network_own_search": own,
+                       "verified_grid_free": ver,  # lcd: 2 F_at(largest Zeo++ node); pld: re-measured network path
+                       "atommks_shifted_min": min(vals) if vals else None, "atommks_shifted_max": max(vals) if vals else None,
+                       "node_radius_vs_F_max_abs": net["node_radius_vs_F_max_abs"],
+                       "cause_rule": classify(q, r, net, sh, tol)})
+    with open(OUT / "checks.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(checks[0]))
+        w.writeheader()
+        w.writerows(checks)
     (OUT / "per_framework.json").write_text(to_json({fw: {"zeopp_resex": {k: table[fw][k] for k in table[fw] if k.startswith("zeopp_d")},
                                                             "atommks": {k: table[fw][k] for k in table[fw] if k.startswith("atommks_")},
                                                             "network": nets[fw], "shifted_grids": shifts[fw]} for fw in fws}))
     prov = provenance.record(__file__, CFG, head, state,
                              inputs={"misses": str((REF / "misses.csv").relative_to(W)) if miss_rows else None,
-                                     "iza_csv_sha256": provenance.sha256(REF / "iza.csv")},
-                             frameworks=fws, extra_controls=extra, sample_step_A=SAMPLE_STEP,
+                                     "n_misses": len(miss_rows), "iza_csv_sha256": provenance.sha256(REF / "iza.csv")},
+                             frameworks=fws, extra_controls=extra, network_only=net_only, sample_step_A=SAMPLE_STEP,
                              zeopp_binary_sha256=provenance.sha256(ZEOPP), wall_time_s=round(time.perf_counter() - t0, 1))
     (OUT / "provenance.json").write_text(to_json(prov))
-    for rec in analysed:
-        print(rec["framework"], rec["quantity"], rec["zeopp"], rec["atommks"], "->", rec["cause_rule"])
+    for c in checks:
+        print(c["framework"], c["quantity"], "miss" if c["is_miss"] else "control", c["zeopp"], c["atommks"],
+              c["zeopp_network_own_search"], c["verified_grid_free"], c["atommks_shifted_min"], c["atommks_shifted_max"],
+              "->", c["cause_rule"])
 
 
 if __name__ == "__main__":
