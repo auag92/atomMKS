@@ -212,15 +212,18 @@ def test_T6_recell_a_plus_b(mfi):
 @pytest.mark.slow
 @pytest.mark.parametrize("fw", ["MFI", "LTA", "FAU"])
 def test_T7_convergence(fw):
-    """Successive differences (h = 0.2 -> 0.1 -> 0.05 Å) shrink, and the last is below 0.1 Å.
-    The spec's condition, kept as written. Sampling bias depends on where voxel centres fall
-    relative to the window, not only on h, so it can fail for a correct field (logbook A1)."""
+    """All spacings in h_convergence (0.2, 0.1, 0.05 Å) give the same LCD and PLD_a/b/c within
+    T7_spacing_agreement_A (0.01 Å); an axis with no channel must have none at every spacing.
+    Apaar's condition, 2026-11-29. It replaces "successive differences shrink and the last is below
+    0.1 Å", which compared floating-point noise once PLD was refined off the grid (logbook A1b)."""
     v = {h: [describe_iza(fw, h)[0], *describe_iza(fw, h)[1]] for h in CFG.h_convergence}
-    h0, h1, h2 = CFG.h_convergence
-    d1 = np.abs(np.subtract(v[h1], v[h0]))
-    d2 = np.abs(np.subtract(v[h2], v[h1]))
-    print(f"\nT7 {fw}: values {v}\n  |h1-h0| = {d1.round(4)}  |h2-h1| = {d2.round(4)}")
-    assert np.all(d2 < TOL["T7_last_step_A"]) and np.all(d2 <= d1)
+    spreads = []
+    for q in range(4):
+        vals = [v[h][q] for h in CFG.h_convergence]
+        assert all(x is None for x in vals) or all(x is not None for x in vals), (fw, q, vals)
+        spreads.append(0.0 if vals[0] is None else max(vals) - min(vals))
+    print(f"\nT7 {fw}: values {v}\n  spread over spacings (LCD, PLD_a, PLD_b, PLD_c) = {np.round(spreads, 6)}")
+    assert max(spreads) <= TOL["T7_spacing_agreement_A"]
 
 
 @pytest.mark.parametrize("fw", list(REFERENCE))
