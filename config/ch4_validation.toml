@@ -35,6 +35,42 @@ audit_angle_tol_deg = 0.5
 # The radii file is written from geometry.radii_A. "DEF" is what a bare -ha selects.
 high_accuracy = "DEF"
 
+[poreblazer]
+# PoreBlazer v4.0 settings for the second Gate 0 reference (spec §6.2; queue A2b), read by
+# scripts/ch4/poreblazer_reference.py. PoreBlazer treats each atom as a hard sphere of diameter
+# sigma (poreblazer.f90:504 "rdist2 < 0.25*asigma2" is overlap; :514 surface distance
+# = d - 0.5*sigma), so the script writes an atom-types file with sigma = 2 x geometry.radii_A.
+# epsilon and mass per element are UFF's (used only for the helium volume and the density).
+image = "poreblazer:v4.0-32e5899"   # built from code/third_party/poreblazer/Dockerfile
+cube_size_A = 0.2                   # PoreBlazer's grid ("cubelet") size; upstream default 0.2
+uff_epsilon_K = { Si = 202.15, O = 30.2, H = 22.14 }
+uff_mass = { Si = 28.085, O = 16.0, H = 1.0 }
+# The other defaults.dat lines, as upstream ships them (they do not enter PLD or LCD):
+helium = [2.58, 10.22, 298.0, 12.8]  # sigma (Å), epsilon (K), temperature (K), cutoff (Å)
+nitrogen_sigma_A = 3.314
+surface_samples_per_atom = 500
+psd = [20.0, 0.25]                   # largest anticipated pore diameter, bin size (Å)
+seed = 21908391
+visualisation = 0
+
+[mofography]
+# mofography settings for the third Gate 0 reference (spec §6.2; queue A2b), read by
+# scripts/ch4/mofography_reference.py. Radii are passed per atom from geometry.radii_A as the
+# `radii` array of dgrid_from_atoms_rust (mofography/rust_fun.py:48), so mofography's own
+# van der Waals table is never used.
+image = "mofography:1ac1059"        # built from code/third_party/mofography/Dockerfile
+spacing_A = 0.1                     # dgrid_from_atoms_rust spacing (spec §6.2)
+# do_periodic_segmentation_rust arguments: the values get_pore_dia_mgr_winding passes when it
+# segments by itself (mofography/winding_percolation.py:1344-1355), so results match that call.
+mask_thickness_A = 0.05
+h_A = 0.2
+threshold_abs_A = 1.5
+min_distance_A = 1.5
+extra_padding_A = 2.0
+include_dangling = true             # get_pore_dia_mgr_winding defaults
+expand_components = true
+rayon_threads = 1                   # per process; processes are set on the command line
+
 [reference]
 # Which numbers T8 (and A2's comparison with published values) treats as the answer.
 #   "geometry_1.35" : the IZA page values minus iza_offset_A. On the six frameworks below this
@@ -69,3 +105,4 @@ T8_published_A = 0.2            # T8: every value within this of the reference, 
 zeopp_diameter_A = 0.15         # A2: |atomMKS - Zeo++| for a diameter to count as agreeing
 zeopp_fraction_within = 0.95    # A2: share of diameters that must agree
 zeopp_channel_agreement = 0.99  # A2: share of axes with the same channel / no-channel verdict
+reference_tools_diameter_A = 0.15  # A2b: |a - b| for a diameter to agree, for PoreBlazer and mofography (and their pairs with Zeo++); same value as zeopp_diameter_A
