@@ -232,6 +232,8 @@ def test_describe_slab_simple_cubic():
     print(f"\nslab: pld_through {d['pld_through']}, thickness {d['thickness']}, tortuosity {d['channel']['tortuosity']}")
     assert SLAB_KEYS <= set(d) and d["best_axis"] == "c" and not d["padded"]
     assert d["pld_through"] == pytest.approx(PLD_SC, abs=1e-4) and d["thickness"] == pytest.approx(12.0, abs=1e-6)
+    assert d["lcd_slab"] == pytest.approx(2 * (A * np.sqrt(3) / 2 - 1.35), abs=TOL["T4_lcd_slab_exact_A"])
+    assert d["lcd_slab_grid"] <= d["lcd_slab"] + 1e-9
     assert abs(d["channel"]["tortuosity"] - 1.0) <= TOL["T9_tortuosity"]
     assert d["channel"]["check_ok"] and d["flags"] == []
     check_common(d)

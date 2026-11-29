@@ -8,7 +8,7 @@ Keys (spec §4.5 table):
 
 | Key | bulk | slab |
 |---|---|---|
-| `lcd` / `lcd_slab` | included-sphere diameter, refined off the grid (geometry.lcd) | 2 max F over voxels between the outer atom-centre planes (grid value, spec §4.3) |
+| `lcd` / `lcd_slab` | included-sphere diameter, refined off the grid (geometry.lcd) | 2 max F at a point between the outer atom-centre planes, refined (slab.lcd_slab, queue A1c); grid value in `lcd_slab_grid` |
 | `pld_a`, `pld_b`, `pld_c`, `pld` | free-sphere diameters per axis, refined (bottleneck); `pld` = max | `pld_through` = PLD_c of the prepared slab cell, refined |
 | `best_axis` | axis of the largest PLD_i (first of a tie within 1e-6 Å) | "c" |
 | `accessible_fraction` | {"1.0", "1.5", "2.0"}: share of voxels with F >= r_probe in a component of {F >= r_probe} that winds | same, counted over the voxels between the outer planes |
@@ -171,8 +171,9 @@ def describe(atoms, kind="bulk", h=None, cfg=None, input_path=None, workers=None
             slab, sinfo = prepare_slab(atoms, min_vacuum=cfg.min_vacuum, radii=radii)
         with T("field"):
             F, grid = distance_field(slab, h, radii=radii, r_cut=r_cut, **wk)
-        with T("lcd"):
-            L = lcd_slab(F, grid, sinfo)
+        with T("lcd"):  # refined like the bulk LCD, with the centre kept between the outer planes (queue A1c)
+            L = lcd_slab(F, grid, sinfo, atoms=slab, radii=radii, r_cut=r_cut, refine=True, **cfg.lcd_kwargs())
+            L_grid = lcd_slab(F, grid, sinfo)
         with T("pld"):  # = slab.pld_through(..., refine=cfg.pld_refine): direction c of the prepared cell
             p, info = free_sphere_diameters(slab, F, grid, radii=radii, r_cut=r_cut, tol=cfg.bisection_tol,
                                             directions=[(0, 0, 1)], refine=cfg.pld_refine,
@@ -182,7 +183,8 @@ def describe(atoms, kind="bulk", h=None, cfg=None, input_path=None, workers=None
             ch = slab_channel(F, grid, p, sinfo, settings=st)
         z = voxel_heights(grid)
         layers = (z >= sinfo.lower_plane) & (z <= sinfo.upper_plane)
-        out.update({"lcd_slab": _r(L), "pld_through": _r(p), "pld_through_grid": _r(info["grid"][0]),
+        out.update({"lcd_slab": _r(L), "lcd_slab_grid": _r(L_grid), "pld_through": _r(p),
+                    "pld_through_grid": _r(info["grid"][0]),
                     "best_axis": "c", "thickness": _r(sinfo.thickness), "vacuum_before": _r(sinfo.free_vacuum_before),
                     "padded": sinfo.padded, "slab_info": {k: (_r(v) if isinstance(v, float) else v)
                                                           for k, v in sinfo.as_dict().items()}})

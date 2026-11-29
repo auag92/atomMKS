@@ -139,8 +139,8 @@ def flat_row(d):
         row |= {k: d[k] for k in ("lcd", "pld_a", "pld_b", "pld_c", "pld", "best_axis")}
         row |= {f"pld_grid_{a}": d["pld_grid"][a] for a in "abc"}
     else:
-        row |= {k: d[k] for k in ("lcd_slab", "pld_through", "pld_through_grid", "best_axis", "thickness",
-                                  "vacuum_before", "padded")}
+        row |= {k: d[k] for k in ("lcd_slab", "lcd_slab_grid", "pld_through", "pld_through_grid", "best_axis",
+                                  "thickness", "vacuum_before", "padded")}
         row["c_tilt_deg"] = d["slab_info"]["c_tilt_deg"]
     row |= {f"accessible_{k}": v for k, v in d["accessible_fraction"].items()}
     for k in ("length", "tortuosity", "tortuosity_axis", "period_length", "min", "max", "mean", "std",
@@ -230,7 +230,10 @@ def main(dataset, notes=""):
         pick = sorted(rng.choice(len(items), size=min(int(flags["--sample"]), len(items)), replace=False))
         items = [items[i] for i in pick]
     script = Path(sys.argv[0]).resolve()
+    gate0 = subprocess.run(["git", "-C", str(provenance.PKG), "merge-base", "--is-ancestor", "gate0-v1", head],
+                           capture_output=True).returncode == 0
     prov = provenance.record(script, cfg, head, state, dataset=dataset, kind=KIND[dataset],
+                             descends_from_gate0_v1=gate0, git_describe=provenance.git("describe", "--tags", head),
                              h_A=cfg.h_production, command=" ".join(["uv run python", *sys.argv]),
                              host={"cpus": os.cpu_count(), "machine": platform.machine()})
     if not flags.get("--summarise-only"):
@@ -294,7 +297,9 @@ def write_readme(out, dataset, s, recs, notes):
         "## Provenance", "",
         f"- Script: `{p['script']}` (shared runner `code/atomMKS/scripts/ch4/descriptor_run.py`, readers "
         f"`structure_readers.py`). Command, from `code/atomMKS`: `{p['command']}`",
-        f"- atomMKS commit: `{', '.join(s['package_commits'])}` ({p['working_tree']} tree, branch `{p['git_branch']}`)",
+        f"- atomMKS commit: `{', '.join(s['package_commits'])}` ({p['working_tree']} tree, branch `{p['git_branch']}`; "
+        f"`git describe`: `{p.get('git_describe')}`; descends from tag `gate0-v1` (Gate 0 passed): "
+        f"{'yes' if p.get('descends_from_gate0_v1') else 'NO'})",
         f"- Config: `{cfg['config_path'].split('code/atomMKS/')[-1] if 'code/atomMKS/' in cfg['config_path'] else cfg['config_path']}`, "
         f"SHA-256 `{', '.join(s['config_sha256'])}`; reference mode {cfg['reference_mode']}",
         f"- Parameters: h = {p['h_A']} Å; radii {cfg['radii_A']} Å; refinement, channel and descriptor settings "
