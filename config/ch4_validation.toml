@@ -31,6 +31,30 @@ lcd_top_voxels = 5            # Nelder-Mead seeds: the highest voxels (the A1/A2
 lcd_local_maxima = true       # ... plus every grid local maximum within one voxel half-diagonal of the top
 lcd_max_seeds = 64            # cap on the number of seeds, highest first
 
+[channel]
+# Spec §4.4 (queue A3): one channel per structure and direction, read by atommks.channel through
+# ChannelSettings.from_config. Method: atommks/channel.py module docstring.
+floor_offset_h = 1.0           # path nodes have F >= PLD/2 - floor_offset_h * h (spec: r* - h)
+cost_floor_A = 0.05            # F is floored at this in the step cost length * (F_u^-2 + F_v^-2) / 2 (spec)
+slab_margin_radius_A = 1.35    # slab: layers kept from (lower plane - m) to (upper plane + m), with
+slab_margin_extra_A = 2.0      #   m = min(half the vacuum, PLD/2 + slab_margin_radius_A + slab_margin_extra_A) (spec)
+profile_spacing_A = 0.1        # the radius profile is F resampled at this arc-length step (spec)
+closed_loop = true             # bulk: close the path on the image of its own first voxel, so its length is one
+                               #   period of the channel (the spec's open segment is not, in tilted cells)
+recut_passes = 2               # bulk: re-cut at the loop's midpoint and re-close, up to this many times, while
+                               #   the loop's cost drops (frees the start point fixed by the first cut)
+smooth_half_width_voxels = 5   # arc length is measured after a moving average over 2k + 1 path voxels ...
+smooth_passes = 2              # ... applied this many times: removes the 26-neighbour staircase, which inflates
+                               #   the length of a straight channel by up to 18% in a skewed grid (0: raw path)
+loop_search = 3                # |coefficients| searched over the loop lattice for the channel's period vector
+recell_search = 2              # |coefficients| searched to complete a basis when re-celling along an off-axis channel
+
+[descriptors]
+# Spec §4.5 (queue A3): atommks.descriptors.describe.
+probe_radii_A = [1.0, 1.5, 2.0]   # accessible_fraction: voxels with F >= r_probe in a component that winds
+histogram_range_A = [0.0, 20.0]   # distance_histogram: 2F over voxels with F > 0 (not a pore-size distribution)
+histogram_bin_A = 0.2
+
 [slab]
 # Spec §4.3. prepare_slab lengthens c along the slab normal until the free vacuum (gap between
 # the outermost sphere surfaces, using radii_A) is at least this.
@@ -124,4 +148,7 @@ zeopp_diameter_A = 0.15         # A2: |atomMKS - Zeo++| for a diameter to count 
 zeopp_fraction_within = 0.95    # A2: share of diameters that must agree
 zeopp_channel_agreement = 0.99  # A2: share of axes with the same channel / no-channel verdict
 reference_tools_diameter_A = 0.15  # A2b: |a - b| for a diameter to agree, for PoreBlazer and mofography (and their pairs with Zeo++); same value as zeopp_diameter_A
-A1b_controls_vs_zeopp_A = 0.002  # A1b: refined PLD_i against Zeo++ on the ten frameworks that exposed refinement failures (h_production)
+A1b_controls_vs_zeopp_A = 0.002
+T9_profile_vs_pld_h = 2.0       # T9: |2 min(profile) - PLD| within this many h
+T9_tortuosity = 0.02            # T9: simple cubic tortuosity within this of 1.00
+T9_translation_h = 2.0          # T9: profile (pointwise) and its statistics change by at most this many h under translation  # A1b: refined PLD_i against Zeo++ on the ten frameworks that exposed refinement failures (h_production)

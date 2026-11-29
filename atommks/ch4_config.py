@@ -66,6 +66,23 @@ class Ch4Config:
         return {"radii": self.radii, "r_cut": self.r_cut, "tol": self.bisection_tol, "refine": self.pld_refine,
                 "settings": RefineSettings.from_config(self)}
 
+    def channel_settings(self):
+        """atommks.channel.ChannelSettings from config [channel] (queue A3)."""
+        from .channel import ChannelSettings
+        return ChannelSettings.from_config(self)
+
+    @property
+    def probe_radii(self):
+        return tuple(float(r) for r in self.raw["descriptors"]["probe_radii_A"])
+
+    @property
+    def histogram_edges(self):
+        """Bin edges (Å) of the distance-value histogram of 2F (config [descriptors])."""
+        import numpy as np
+        lo, hi = (float(x) for x in self.raw["descriptors"]["histogram_range_A"])
+        step = float(self.raw["descriptors"]["histogram_bin_A"])
+        return np.round(np.arange(lo, hi + step / 2, step), 10)
+
     @property
     def min_vacuum(self):
         """Slab free vacuum below which prepare_slab pads c along the normal (Å)."""
@@ -107,7 +124,8 @@ class Ch4Config:
         """The fields every output should record."""
         return {"config_path": str(self.path), "config_sha256": self.sha256, "reference_mode": self.reference_mode,
                 "iza_offset_A": self.raw["reference"]["iza_offset_A"], "radii_A": self.radii,
-                "refinement": self.raw.get("refinement")}
+                "refinement": self.raw.get("refinement"), "channel": self.raw.get("channel"),
+                "descriptors": self.raw.get("descriptors")}
 
 
 def load(path=None):
