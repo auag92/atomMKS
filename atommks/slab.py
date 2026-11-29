@@ -14,8 +14,10 @@ from dataclasses import asdict, dataclass
 
 import numpy as np
 
+from scipy.optimize import Bounds, minimize
+
 from .bottleneck import free_sphere_diameters
-from .geometry import RADII, WORKERS, distance_field
+from .geometry import RADII, WORKERS, PeriodicField, distance_field, lcd_seeds
 from .percolation import limiting_diameters
 
 
@@ -126,25 +128,51 @@ def pld_through(F, grid, tol=0.005, atoms=None, radii=None, r_cut=12.0, refine=T
     return (out[0], info["grid"][0]) if return_grid else out[0]
 
 
-def lcd_slab(F, grid, info):
-    """2 x max F over voxels whose height lies between the two outer atom-centre planes.
+def lcd_slab(F, grid, info, atoms=None, radii=None, r_cut=12.0, refine=True, n_starts=5, local_maxima=True,
+             max_seeds=64):
+    """2 x the largest F at a point whose height lies between the two outer atom-centre planes.
 
-    Not refined off the grid (spec §4.3), so biased low by up to about sqrt(3) h.
+    Grid value: the maximum over voxel centres in those layers (biased low by up to about sqrt(3) h).
+    With `atoms` (the prepared slab F was computed from) and refine=True (queue A1c), it is refined
+    like geometry.lcd: Nelder-Mead on F_at from the seeds of geometry.lcd_seeds taken inside the slab
+    layers, with the height kept between the two planes (bounds on the fractional c coordinate; a and
+    b lie in the slab plane, so height = f_c * c_perp).
     """
     z = voxel_heights(grid)
     layers = (z >= info.lower_plane) & (z <= info.upper_plane)
-    return 2.0 * float(F[:, :, layers].max())
+    grid_value = 2.0 * float(F[:, :, layers].max())
+    if atoms is None or not refine:
+        return grid_value
+    field = PeriodicField(atoms, RADII if radii is None else radii, r_cut)
+    cell = np.asarray(grid.cell, dtype=float)
+    masked = np.where(layers[None, None, :], F, -np.inf).astype(F.dtype)
+    lo, hi = info.lower_plane / info.c_perp, info.upper_plane / info.c_perp
+    bounds = Bounds([-np.inf, -np.inf, lo], [np.inf, np.inf, hi])
+    step = grid.h / np.linalg.norm(cell, axis=1)  # one voxel, in fractional units
+    best = grid_value / 2.0
+    for flat in lcd_seeds(masked, grid, n_starts, local_maxima, max_seeds):
+        f0 = (np.array(np.unravel_index(flat, F.shape)) + 0.5) / np.asarray(grid.n)
+        f0[2] = np.clip(f0[2], lo, hi)
+        simplex = f0 + np.vstack([np.zeros(3), np.diag(step)])
+        simplex[:, 2] = np.clip(simplex[:, 2], lo, hi)
+        res = minimize(lambda f: -field.at(f @ cell)[0], f0, method="Nelder-Mead", bounds=bounds,
+                       options={"initial_simplex": simplex, "xatol": 1e-6, "fatol": 1e-7})
+        best = max(best, -res.fun)
+    return 2.0 * best
 
 
 def analyse_slab(atoms, h=0.1, radii=None, r_cut=12.0, min_vacuum=15.0, tol=0.005, workers=WORKERS,
-                 refine=True, settings=None):
+                 refine=True, settings=None, lcd_kwargs=None):
     """prepare_slab, then the distance field and the two slab descriptors. Returns a dict.
 
-    pld_through is refined off the grid unless refine=False; pld_through_grid is the grid-only value.
+    pld_through and lcd_slab are refined off the grid unless refine=False; pld_through_grid and
+    lcd_slab_grid are the grid-only values. `lcd_kwargs`: seeds for lcd_slab (geometry.lcd's
+    n_starts, local_maxima, max_seeds; config [refinement] via ch4_config.lcd_kwargs()).
     """
     slab, info = prepare_slab(atoms, min_vacuum=min_vacuum, radii=radii)
     F, grid = distance_field(slab, h, radii=radii, r_cut=r_cut, workers=workers)
     value, grid_value = pld_through(F, grid, tol, atoms=slab, radii=radii, r_cut=r_cut, refine=refine,
                                     settings=settings, return_grid=True)
-    return {"pld_through": value, "pld_through_grid": grid_value, "lcd_slab": lcd_slab(F, grid, info),
-            "grid_n": list(grid.n), **info.as_dict()}
+    lcd_value = lcd_slab(F, grid, info, atoms=slab, radii=radii, r_cut=r_cut, refine=refine, **(lcd_kwargs or {}))
+    return {"pld_through": value, "pld_through_grid": grid_value, "lcd_slab": lcd_value,
+            "lcd_slab_grid": lcd_slab(F, grid, info), "grid_n": list(grid.n), **info.as_dict()}

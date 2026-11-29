@@ -10,6 +10,11 @@ Queue A1b additions:
   --h=H             grid spacing for atomMKS (default: config h_validation).
   --reuse-zeopp=DIR take the P1 CIFs and the Zeo++ .res files from an earlier run (e.g. zeopp_reference_v1)
                     instead of writing and running them again; its radii.rad must match the config radii.
+  --inputs=CSV      (queue A1c) take the structures from a CSV with columns framework, path (relative to
+                    the workspace), set, expected_n_atoms instead of data/raw/iza_bulk_structures. A structure
+                    whose P1 file does not have expected_n_atoms atoms, O = 2 Si, no other element and no
+                    pair closer than 1.2 Å is a reader failure: listed in reader_failures.csv, not run.
+                    The table is then structures.csv, and acceptance.json is also split by set.
   atomMKS columns: refined LCD (seeds per config [refinement]) and the A1/A2 top-5-seed LCD; PLD_a/b/c
   refined off the grid (bottleneck.free_sphere_diameters, if config pld_refine) and the grid-only
   PLD_a/b/c of A1/A2, both from the same distance field.
@@ -73,6 +78,8 @@ PROCS = int(FLAGS.get("--procs", 4))
 KD_WORKERS = 1  # per process; PROCS processes in all
 H = float(FLAGS.get("--h", CFG.h_validation))
 REUSE = Path(FLAGS["--reuse-zeopp"]) if "--reuse-zeopp" in FLAGS else None
+INPUTS = Path(FLAGS["--inputs"]) if "--inputs" in FLAGS else None
+TABLE = "structures.csv" if INPUTS is not None else "iza.csv"
 
 
 def read_quiet(path):
@@ -293,10 +300,16 @@ def main():
     head, state = provenance.check_tree(OUT, "--allow-dirty" in FLAGS)
     for sub in ("p1_cifs", "zeopp_res", "zeopp_logs"):
         (OUT / sub).mkdir(parents=True, exist_ok=True)
-    cifs = sorted(IZA_DIR.glob("*.cif"))
+    if INPUTS is None:
+        entries = [(c.stem, c, "iza", None) for c in sorted(IZA_DIR.glob("*.cif"))]
+    else:
+        with open(INPUTS) as fh:
+            entries = [(r["framework"], provenance.WORKSPACE / r["path"], r["set"], int(r["expected_n_atoms"]))
+                       for r in csv.DictReader(fh)]
     if "--only" in FLAGS:
         keep = set(FLAGS["--only"].split(","))
-        cifs = [c for c in cifs if c.stem in keep]
+        entries = [e for e in entries if e[0] in keep]
+    cifs = [e[1] for e in entries]
     radfile = OUT / "radii.rad"
     radfile.write_text("".join(f"{el} {r}\n" for el, r in CFG.radii.items()))
 
@@ -304,19 +317,34 @@ def main():
         if (REUSE / "radii.rad").read_text() != radfile.read_text():
             sys.exit(f"{REUSE}/radii.rad differs from the config radii; rerun Zeo++ instead of reusing it")
     p1_dir = (REUSE if REUSE is not None else OUT) / "p1_cifs"
-    rows = {}
-    for src in cifs:
-        fw, p1 = src.stem, p1_dir / src.name
+    rows, failures = {}, []
+    for fw, src, group, expected in entries:
+        p1 = p1_dir / f"{fw}.cif"
         if REUSE is None:
-            rows[fw] = {"framework": fw, **to_p1(src, p1)}
+            row = {"framework": fw, "set": group, **to_p1(src, p1)}
         else:
-            rows[fw] = {"framework": fw, "ase_warnings": "", "p1_roundtrip_identical": None, "space_group": ""}
+            row = {"framework": fw, "set": group, "ase_warnings": "", "p1_roundtrip_identical": None, "space_group": ""}
             text = src.read_text(errors="replace")
             sg = re.search(r"_symmetry_space_group_name_H-M\s+'([^']+)'", text)
-            rows[fw]["space_group"] = sg.group(1) if sg else ""
-        rows[fw].update(structure_info(p1))
-        rows[fw].update(run_zeopp(fw, p1, radfile) if REUSE is None else read_zeopp(fw))
-        print(f"zeo++ {fw}: Di {rows[fw].get('zeopp_di')} Df {[rows[fw].get(f'zeopp_df_{a}') for a in AXES]}", flush=True)
+            row["space_group"] = sg.group(1) if sg else ""
+        row.update(structure_info(p1))
+        if expected is not None:  # queue A1c reader rule (pre-registered)
+            why = []
+            if row["n_atoms"] != expected:
+                why.append(f"{row['n_atoms']} atoms, expected {expected}")
+            if row["n_O"] != 2 * row["n_Si"] or row["other_elements"] or row["n_H"]:
+                why.append(f"composition Si{row['n_Si']} O{row['n_O']} H{row['n_H']} {row['other_elements']}".strip())
+            if row["min_dist_A"] is not None and row["min_dist_A"] < 1.2:
+                why.append(f"atoms {row['min_dist_A']} A apart")
+            if why:
+                failures.append({**row, "source": str(src.relative_to(provenance.WORKSPACE)), "reason": "; ".join(why)})
+                print(f"reader failure {fw}: {'; '.join(why)}", flush=True)
+                continue
+        row.update(run_zeopp(fw, p1, radfile) if REUSE is None else read_zeopp(fw))
+        rows[fw] = row
+        print(f"zeo++ {fw}: Di {row.get('zeopp_di')} Df {[row.get(f'zeopp_df_{a}') for a in AXES]}", flush=True)
+    if failures:
+        write_csv(OUT / "reader_failures.csv", failures)
 
     voxels = {fw: np.prod([np.ceil(rows[fw][x] / H) for x in "abc"]) for fw in rows}
     order = sorted(rows, key=lambda fw: -voxels[fw])  # biggest grids first, so the pool ends evenly
@@ -330,8 +358,11 @@ def main():
                   f"PLD {[vals[f'atommks_pld_{a}'] for a in AXES]} ({vals['time_atommks_s']} s)", flush=True)
 
     table = [compare(rows[fw]) for fw in sorted(rows)]
-    write_csv(OUT / "iza.csv", table)
+    write_csv(OUT / TABLE, table)
     acc = acceptance(table)
+    if INPUTS is not None:
+        acc["by_set"] = {g: acceptance([r for r in table if r["set"] == g]) for g in sorted({r["set"] for r in table})}
+        acc["reader_failures"] = [{"framework": f["framework"], "set": f["set"], "reason": f["reason"]} for f in failures]
     (OUT / "acceptance.json").write_text(to_json(acc))
     miss = misses(table)
     if miss:
@@ -345,8 +376,10 @@ def main():
                  "iza_csv_sha256": provenance.sha256(REUSE / "iza.csv") if (REUSE / "iza.csv").exists() else None}
     prov = provenance.record(
         __file__, CFG, head, state,
-        inputs={"folder": "data/raw/iza_bulk_structures", "n_cif": len(cifs),
-                "manifest_sha256": provenance.manifest_sha256(cifs)},
+        inputs={"folder": "data/raw/iza_bulk_structures" if INPUTS is None else "see inputs_csv", "n_cif": len(cifs),
+                "manifest_sha256": provenance.manifest_sha256(cifs),
+                "inputs_csv": None if INPUTS is None else str(INPUTS), "inputs_csv_sha256":
+                None if INPUTS is None else provenance.sha256(INPUTS)},
         reused_zeopp_run=reuse,
         sha256={p: provenance.sha256(provenance.PKG / p) for p in
                 ("atommks/geometry.py", "atommks/percolation.py", "atommks/bottleneck.py", "config/ch4_validation.toml",
