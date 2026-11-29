@@ -43,6 +43,7 @@ def test_refinement_section_feeds_lcd_and_pld():
     assert kw["refine"] is r["pld_refine"] and kw["tol"] == cfg.bisection_tol and kw["radii"] == cfg.radii
     assert kw["settings"].k_spheres == r["pld_k_spheres"]
     assert kw["settings"].search_radius_h == r["pld_search_radius_h"]
+    assert kw["settings"].search_radius_min_A == r["pld_search_radius_min_A"]
     assert cfg.lcd_kwargs() == {"n_starts": r["lcd_top_voxels"], "local_maxima": r["lcd_local_maxima"],
                                 "max_seeds": r["lcd_max_seeds"]}
     assert cfg.summary()["refinement"] == r

@@ -29,22 +29,28 @@ Method, in five steps (all lengths in Å, F as in geometry.py):
    ridges of F) either stops at a true maximum inside its own basin (kept) or climbs into another
    basin (merged into it).
 
-4. **Exact saddles.** A window's saddle of F is the point, in the plane of three spheres, at equal
-   surface distance from all three, with the origin inside the hull of the three unit vectors (the
-   index-2 critical points of a distance function). For a boundary pair, all such points among the
-   K nearest spheres are computed in closed form; kept are those within R of the pair, with no
-   nearer sphere, not falling along the plane normal (a fourth sphere at the same distance can make
-   the point a maximum), and with value in the pair's Lipschitz interval [s - c, s + d + c]. Preferred is
-   one whose two sides fall in the edge's two basins (grid side test); otherwise the one nearest the
-   pair; if there is none, the edge keeps its grid value s (a lower bound). Separate windows between
-   the same two basins are visited in decreasing grid value.
+4. **Exact saddles, witnessed.** A window's saddle of F is the point, in the plane of three spheres,
+   at equal surface distance from all three, with the origin inside the hull of the three unit vectors
+   (the index-2 critical points of a distance function). Near a boundary pair, all such points among
+   the K nearest spheres are computed in closed form; kept are those within R = max(3h, 0.6 Å) of the
+   pair (the grid pass drifts along flat channels), with no nearer sphere, rising along the plane
+   normal (a fourth sphere at the same distance can make the point a maximum, as in FAU's puckered
+   12-ring), and valued in the pair's Lipschitz interval [s - c, s + d + c]. From both sides of each,
+   a continuous ascent runs until F >= t_high + d, where the end voxel is a labelled seed voxel (its
+   basin and lattice offset are exact), or to a maximum of F. Each saddle becomes an edge, at its
+   exact value, between whatever its two ends reached. A maximum below the seed level becomes a pocket
+   node: tiny pockets the grid cannot resolve sit between two saddles in series (TON, ITN, CON), and
+   the path's value is then the lower saddle. A pocket is attached to its voxel's basin at that
+   voxel's grid value - c, and its own saddles are explored when the search needs them.
 
-5. **Branch and bound.** Edges start at their upper bound s + d + c. Kruskal's algorithm with
-   lattice offsets finds, per direction, the first loop that winds and its edges; unrefined edges
-   on that loop whose lower bound s - c is below the current answer are refined; repeat until the
-   winding loop is certified. The answer is the bottleneck of that loop: the largest r for which
-   {F >= r} winds, up to which saddles were resolved, even when several bottlenecks compete in
-   series or in parallel.
+5. **Branch and bound.** Grid edges start at their upper bound s + d + c. Kruskal's algorithm with
+   lattice offsets finds, per direction, the first loop that winds and its edges; open edges on it
+   whose lower bound is below the answer are refined (a grid edge adds the saddles of its windows and
+   drops to its witnessed lower bound s - c; a pocket is explored); repeat until the winding loop
+   consists of closed edges. Every edge is then a witnessed connection at its value, so the answer is
+   a certified lower bound on the largest r for which {F >= r} winds, and equals it when the saddles
+   of the limiting windows were found. Competing bottlenecks, in series or in parallel, are handled
+   by the graph, not by choosing one window.
 
 Depends only on numpy and scipy (and geometry.PeriodicField). `refine=False` in
 `free_sphere_diameters` gives the grid-only value of A1/A2 (`percolation.limiting_diameters`).
@@ -72,8 +78,8 @@ class RefineSettings:
     """Parameters of the refinement. Chapter 4 runs take them from config [refinement]."""
 
     k_spheres: int = 16  # nearest atoms searched for the exact saddle of a window
-    search_radius_h: float = 3.0  # exact saddles farther than this (x h) from the grid pass are ignored
-    side_step_h: float = 2.0  # the side test looks this far (x h) along the saddle axis on each side
+    search_radius_h: float = 3.0  # exact saddles farther than max(this x h, search_radius_min_A) from the
+    search_radius_min_A: float = 0.6  # grid pass are ignored (the pass drifts along flat channels)
     window_exclusion_h: float = 4.0  # boundary pairs within this (x h) of a visited window: same window
     max_windows: int = 20000  # per structure; past this, edges keep their grid value (flagged)
 
@@ -81,8 +87,8 @@ class RefineSettings:
     def from_config(cls, cfg):
         r = cfg.refinement
         return cls(k_spheres=int(r["pld_k_spheres"]), search_radius_h=float(r["pld_search_radius_h"]),
-                   side_step_h=float(r["pld_side_step_h"]), window_exclusion_h=float(r["pld_window_exclusion_h"]),
-                   max_windows=int(r["pld_max_windows"]))
+                   search_radius_min_A=float(r["pld_search_radius_min_A"]),
+                   window_exclusion_h=float(r["pld_window_exclusion_h"]), max_windows=int(r["pld_max_windows"]))
 
 
 def voxel_half_diagonal(grid):
@@ -332,13 +338,6 @@ class _GraphView:
                        "rows": (XA[i:j], XB[i:j], PA[i:j], s[i:j])} for i, j in zip(bounds[:-1], bounds[1:])]
         for r, x, f in extra_loops:  # merges that closed a loop: an edge at the level of the merged maximum
             self.edges.append({"a": int(r), "b": int(r), "d": x, "s": float(f), "rows": None, "fixed": True})
-        # lattice of each root's loops (for the side test): loops of its seed components and merges
-        self.root_loops = defaultdict(list)
-        for c, ls in bg.comp_loops.items():
-            self.root_loops[int(root[c])].extend(ls)
-        for r, x, _ in extra_loops:
-            self.root_loops[int(r)].append(x)
-
     def identity(self, q):
         node, P = self.bg.identity(q)
         ok = node >= 0
@@ -347,45 +346,6 @@ class _GraphView:
         P = P.copy()
         P[ok] += self.disp[node[ok]]
         return out, P
-
-
-def _in_lattice(v, gens):
-    """True if the integer vector v is an integer combination of the rows of gens."""
-    v = np.asarray(v, dtype=np.int64)
-    if not np.any(v):
-        return True
-    if not len(gens):
-        return False
-    B = _hnf(np.asarray(gens, dtype=np.int64))
-    r = v.copy()
-    for row in B:
-        piv = int(np.flatnonzero(row)[0])
-        if r[piv] % row[piv]:
-            return False
-        r = r - (r[piv] // row[piv]) * row
-    return not np.any(r)
-
-
-def _hnf(M):
-    """Row-echelon integer basis of the lattice spanned by the rows of M (integer row reduction)."""
-    rows = [[int(x) for x in r] for r in M if any(r)]
-    basis = []
-    for col in range(3):
-        piv = [r for r in rows if r[col] != 0]
-        rest = [r for r in rows if r[col] == 0]
-        while len(piv) > 1:  # Euclid's algorithm on this column
-            piv.sort(key=lambda r: abs(r[col]))
-            p, nxt = piv[0], [piv[0]]
-            for r in piv[1:]:
-                q = r[col] // p[col]
-                r2 = [x - q * y for x, y in zip(r, p)]
-                (nxt if r2[col] != 0 else rest).append(r2)
-            piv = nxt
-        if piv:
-            p = piv[0] if piv[0][col] > 0 else [-x for x in piv[0]]
-            basis.append(p)
-        rows = [r for r in rest if any(r)]
-    return np.array(basis, dtype=np.int64).reshape(-1, 3)
 
 
 # --- step 3: continuous ascent and the merge of artefact maxima ------------------------------------------
@@ -557,23 +517,12 @@ def triple_saddles(p, r):
     return np.concatenate(out_x), np.concatenate(out_t), np.concatenate(out_n)
 
 
-def _same_connection(sides, ida, idb, lattice):
-    """Do the two sides (node, P) connect the same two basins, with the same relative offset modulo
-    the loops of those basins, as the edge (ida, idb)?"""
-    for (n1, q1), (n2, q2) in ((sides[0], sides[1]), (sides[1], sides[0])):
-        if n1 == ida[0] and n2 == idb[0]:
-            rel = np.subtract(q2, q1) - np.subtract(idb[1], ida[1])
-            if _in_lattice(rel, lattice[ida[0]] + lattice[idb[0]]):
-                return True
-    return False
-
-
-def _window_saddle(field, view, grid, x_pass, ida, idb, lo, hi, st):
-    """The exact saddle for a boundary pair at x_pass (step 4). Returns (t, x, how)."""
-    h = grid.h
-    p, r = _nearest_spheres(field, x_pass, st.k_spheres)
+def _critical_saddles(field, centre, radius, lo, hi, k):
+    """Exact three-sphere saddles of F within `radius` of `centre`, valued in [lo, hi]: no other sphere
+    nearer, and a minimum along the plane normal. Returns (X, T, N), highest first."""
+    p, r = _nearest_spheres(field, centre, k)
     X, T, N = triple_saddles(p, r)
-    keep = (np.linalg.norm(X - x_pass, axis=1) <= st.search_radius_h * h) & (T >= lo) & (T <= hi)
+    keep = (np.linalg.norm(X - centre, axis=1) <= radius) & (T >= lo) & (T <= hi)
     X, T, N = X[keep], T[keep], N[keep]
     if len(X):
         crit = field.at(X) >= T - 1e-7  # no other sphere is nearer
@@ -586,46 +535,140 @@ def _window_saddle(field, view, grid, x_pass, ida, idb, lo, hi, st):
         up = field.at(np.vstack([X + delta * N, X - delta * N])).reshape(2, -1)
         ok = np.all(up >= T - 1e-11, axis=0)
         X, T, N = X[ok], T[ok], N[ok]
-    if not len(X):
-        return None, None, "grid"
-    _, ui = np.unique(np.round(X, 5), axis=0, return_index=True)
-    X, T, N = X[ui], T[ui], N[ui]
-    strict = []
-    for i in range(len(X)):
-        sides = []
-        for s in (1, -1):
-            nn, pp = view.identity(_voxel_of(grid, X[i] + s * st.side_step_h * h * N[i])[None])
-            sides.append((int(nn[0]), tuple(int(v) for v in pp[0])))
-        if _same_connection(sides, ida, idb, view.root_loops):
-            strict.append(i)
-    if strict:
-        i = max(strict, key=lambda i: T[i])
-        return float(T[i]), X[i], "side_test"
-    i = int(np.argmin(np.linalg.norm(X - x_pass, axis=1)))
-    return float(T[i]), X[i], "nearest"
+    if len(X):
+        _, ui = np.unique(np.round(X, 5), axis=0, return_index=True)
+        X, T, N = X[ui], T[ui], N[ui]
+        o = np.argsort(-T, kind="stable")
+        X, T, N = X[o], T[o], N[o]
+    return X, T, N
 
 
-def _refine_edge(field, view, grid, e, d, c, st, stats):
-    """Exact value of an edge: the best of its windows, visited in decreasing grid value until no
-    remaining pair could beat the best (pair value + d + c < best)."""
-    cell, nvec, h = np.asarray(grid.cell, float), np.asarray(grid.n), grid.h
-    XA, XB, PA, S = e["rows"]
-    best, visited = -np.inf, []
-    for xa, xb, pa, s in zip(XA, XB, PA, S):
-        if s + d + c < best or stats["windows"] >= st.max_windows:
-            break
-        x_pass = (0.5 * (xa + xb) + 0.5) / nvec @ cell
-        x_ref = x_pass - pa @ cell  # position in the reference frame of node a
-        if any(np.linalg.norm(x_ref - v) < st.window_exclusion_h * h for v in visited):
-            continue
-        visited.append(x_ref)
-        ida = (e["a"], tuple(int(v) for v in pa))
-        idb = (e["b"], tuple(int(v) for v in pa + np.array(e["d"])))
-        t, _, how = _window_saddle(field, view, grid, x_pass, ida, idb, s - c - 1e-6, s + d + c + 1e-6, st)
-        stats["windows"] += 1
-        stats[how] += 1
-        best = max(best, s if t is None else t)
-    return best
+def _side(field, view, grid, x, t_stop, k):
+    """Continuous ascent from x: (how, end point, basin identity of the end voxel, F at the end)."""
+    y, f, how = ascend(field, x, t_stop, grid.h, k=k)
+    nn, pp = view.identity(_voxel_of(grid, y)[None])
+    return how, y, (int(nn[0]), tuple(int(v) for v in pp[0])), float(f)
+
+
+class _WitnessGraph:
+    """Steps 4-5: a graph in which every edge, at its value, is a witnessed connection.
+
+    Edges: grid edges (bounds [s - c, s + d + c] until refined, then s - c: the grid pair and the ascent
+    chains of its two voxels witness that level); exact saddle edges (value t; witnessed by the two
+    continuous ascents from the saddle); pocket attachment edges (a maximum of F reached by an ascent
+    below the seed level is a node of its own, attached to the basin of its voxel at that voxel's grid
+    value - c; bounds up to F at the maximum until the pocket's own saddles are explored); and merges
+    that closed a loop (fixed). Refining a grid edge adds every exact saddle near its windows, between
+    whatever basins or pockets its two ascents reach, and lowers the grid edge to its lower bound.
+    """
+
+    def __init__(self, field, view, grid, st, d, c, t_low, t_stop):
+        self.field, self.view, self.grid, self.st = field, view, grid, st
+        self.d, self.c, self.t_low, self.t_stop = d, c, float(t_low), t_stop
+        self.inv = np.linalg.inv(np.asarray(grid.cell, float))
+        self.edges, self.lo, self.hi, self.open = [], [], [], []
+        self.n_nodes = view.n_nodes
+        self.pockets = []  # (node, home position, F)
+        self.saddle_keys = set()
+        self.stats = {"windows": 0, "saddles": 0, "pockets": 0, "pockets_explored": 0, "edges_refined": 0,
+                      "ascents_failed": 0}
+        for e in view.edges:
+            if e.get("fixed"):
+                self._add(e["a"], e["b"], e["d"], e["s"], e["s"], kind="loop")
+            else:
+                self._add(e["a"], e["b"], e["d"], e["s"] - c, e["s"] + d + c, kind="grid", rows=e["rows"], s=e["s"])
+
+    def _add(self, a, b, d, lo, hi, kind, **kw):
+        self.edges.append({"a": int(a), "b": int(b), "d": tuple(int(x) for x in d), "kind": kind, **kw})
+        self.lo.append(float(lo))
+        self.hi.append(float(hi))
+        self.open.append(hi > lo)
+
+    def values(self):
+        return np.array([h if o else lo for lo, h, o in zip(self.lo, self.hi, self.open)])
+
+    def closed_values(self):
+        return np.array(self.lo)
+
+    def _home(self, y):
+        frac = np.asarray(y, float) @ self.inv
+        off = np.where(self.grid.pbc, np.floor(frac), 0.0).astype(np.int64)
+        return (frac - off) @ np.asarray(self.grid.cell, float), off
+
+    def _pocket(self, y, f):
+        """Node and lattice offset of the maximum of F at y (a new node the first time it is reached)."""
+        yh, off = self._home(y)
+        for node, pos, _ in self.pockets:
+            dv = (yh - pos) @ self.inv
+            dv -= np.where(self.grid.pbc, np.round(dv), 0.0)
+            if np.linalg.norm(dv @ np.asarray(self.grid.cell, float)) < 0.01:
+                frac_shift = np.round((yh - pos) @ self.inv).astype(np.int64)
+                return node, tuple(int(x) for x in off + frac_shift)
+        node = self.n_nodes
+        self.n_nodes += 1
+        self.pockets.append((node, yh, float(f)))
+        self.stats["pockets"] += 1
+        v = _voxel_of(self.grid, yh)
+        nn, pp = self.view.identity(v[None])
+        if nn[0] >= 0:
+            fv = float(self.view.bg.F[tuple(np.mod(v, self.grid.n))])
+            self._add(node, nn[0], pp[0], fv - self.c, f, kind="attach", pocket=node)
+        return node, tuple(int(x) for x in off)
+
+    def _end(self, x):
+        y, f, how = ascend(self.field, x, self.t_stop, self.grid.h, k=self.st.k_spheres)
+        if how == "high":
+            nn, pp = self.view.identity(_voxel_of(self.grid, y)[None])
+            if nn[0] < 0:
+                return None
+            return int(nn[0]), tuple(int(v) for v in pp[0])
+        if how == "critical":
+            return self._pocket(y, f)
+        return None
+
+    def add_saddles_near(self, centre, radius, lo, hi):
+        X, T, N = _critical_saddles(self.field, centre, radius, lo, hi, self.st.k_spheres)
+        for x, t, nh in zip(X, T, N):
+            xh, _ = self._home(x)
+            key = tuple(np.round(xh, 4))
+            if key in self.saddle_keys:
+                continue
+            self.saddle_keys.add(key)
+            ends = [self._end(x + sgn * 1e-3 * nh) for sgn in (1, -1)]
+            if ends[0] is None or ends[1] is None:
+                self.stats["ascents_failed"] += 1
+                continue
+            (n1, p1), (n2, p2) = ends
+            self._add(n1, n2, np.subtract(p2, p1), t, t, kind="saddle", x=x)
+            self.stats["saddles"] += 1
+
+    def refine(self, i, floor):
+        """Close edge i: a grid edge adds the saddles near its windows that could reach `floor`; an
+        attachment edge explores its pocket's saddles. The edge keeps its witnessed lower bound."""
+        e = self.edges[i]
+        h = self.grid.h
+        radius = max(self.st.search_radius_h * h, self.st.search_radius_min_A)
+        if e["kind"] == "grid":
+            cell, nvec = np.asarray(self.grid.cell, float), np.asarray(self.grid.n)
+            XA, XB, PA, S = e["rows"]
+            visited = []
+            for xa, xb, pa, s in zip(XA, XB, PA, S):
+                if s + self.d + self.c < floor or self.stats["windows"] >= self.st.max_windows:
+                    break
+                x_pass = (0.5 * (xa + xb) + 0.5) / nvec @ cell
+                x_ref = x_pass - pa @ cell  # position in the reference frame of node a
+                if any(np.linalg.norm(x_ref - v) < self.st.window_exclusion_h * h for v in visited):
+                    continue
+                visited.append(x_ref)
+                self.stats["windows"] += 1
+                self.add_saddles_near(x_pass, radius, s - self.c - 1e-6, s + self.d + self.c + 1e-6)
+        elif e["kind"] == "attach":
+            node = e["pocket"]
+            pos, f = next((p, fp) for n, p, fp in self.pockets if n == node)
+            self.add_saddles_near(pos, max(radius, 1.0), self.t_low, f + 1e-9)
+            self.stats["pockets_explored"] += 1
+        self.open[i] = False
+        self.stats["edges_refined"] += 1
 
 
 # --- step 5 and the entry points ----------------------------------------------------------------------
@@ -635,9 +678,8 @@ def limiting_diameters_refined(field, F, grid, tol=0.005, directions=None, setti
 
     `field` is a geometry.PeriodicField of the same crystal as F; `grid` is F's Grid. None means no
     channel (as in percolation.limiting_diameters). Diagnostics: the grid-only values, and per band
-    group the graph size, how many windows were resolved by an exact saddle (side test or nearest)
-    or kept their grid value, the run-time check `consistent` (the basin graph reproduces the grid
-    bracket), and timings.
+    group the graph size, windows examined, exact saddles and pockets added, the run-time check
+    `consistent` (the basin graph reproduces the grid bracket), and timings.
     """
     st = settings or RefineSettings()
     D = AXES if directions is None else np.atleast_2d(np.asarray(directions, dtype=int))
@@ -646,19 +688,19 @@ def limiting_diameters_refined(field, F, grid, tol=0.005, directions=None, setti
     info = {"grid": list(out), "groups": [], "flags": []}
     d = voxel_half_diagonal(grid)
     r_atom = min(field.radii)
-    bands = []
-    for j, b in enumerate(brackets):
-        if b is None or b[1] <= b[0]:  # no channel, or winds even at max F: nothing to refine
-            continue
-        c = _corner_cut(d, b[0] - d, r_atom)
-        bands.append([b[0] - d - 2 * c - 1e-4, b[1] + d + 2 * c + 1e-4, [j]])
+    # Directions share one basin graph only when their grid brackets overlap (the same grid threshold,
+    # e.g. the three axes of a cubic cell); otherwise each gets its own band, as narrow as possible.
     groups = []
-    for b in sorted(bands):
-        if groups and b[0] <= groups[-1][1]:
-            groups[-1][1] = max(groups[-1][1], b[1])
-            groups[-1][2] += b[2]
+    for j in sorted((j for j, b in enumerate(brackets) if b is not None and b[1] > b[0]), key=lambda j: brackets[j]):
+        lo, hi = brackets[j]  # (no channel, or winding even at max F: nothing to refine)
+        if groups and lo < groups[-1][1]:
+            groups[-1][1] = max(groups[-1][1], hi)
+            groups[-1][2].append(j)
         else:
-            groups.append(b)
+            groups.append([lo, hi, [j]])
+    for g in groups:
+        c = _corner_cut(d, g[0] - d, r_atom)
+        g[0], g[1] = g[0] - d - 2 * c - 1e-4, g[1] + d + 2 * c + 1e-4
     for t_low, t_high, js in groups:
         t0 = time.perf_counter()
         Dg = D[js]
@@ -671,33 +713,36 @@ def limiting_diameters_refined(field, F, grid, tol=0.005, directions=None, setti
         t_stop = float(bg.t_high) + d + 1e-6
         root, disp, extra, mst = _merge_artefacts(bg, field, grid, t_stop, st.k_spheres)
         view = _GraphView(bg, root, disp, extra)
-        edges = view.edges
         c = _corner_cut(d, float(t_low), r_atom)
-        s = np.array([e["s"] for e in edges])
-        lo_e, val = s - c, s + d + c
-        done = np.zeros(len(edges), bool)
-        for i, e in enumerate(edges):
-            if e.get("fixed"):
-                lo_e[i], val[i], done[i] = e["s"], e["s"], True
-        stats = {"windows": 0, "side_test": 0, "nearest": 0, "grid": 0, "edges_refined": 0}
+        W = _WitnessGraph(field, view, grid, st, d, c, t_low, t_stop)
+        capped = False
         while True:
-            res = _kruskal(view.n_nodes, edges, val, bg.loops, Dg)
-            want = sorted({ei for r in res if r is not None for ei in r[1] if not done[ei] and lo_e[ei] < r[0]})
-            if not want:
+            res = _kruskal(W.n_nodes, W.edges, W.values(), bg.loops, Dg)
+            todo = {}
+            for r in res:
+                if r is None:
+                    continue
+                for ei in r[1]:
+                    if W.open[ei] and W.lo[ei] < r[0]:
+                        todo[ei] = min(todo.get(ei, np.inf), r[0])
+            if not todo:
                 break
-            for ei in want:
-                val[ei] = _refine_edge(field, view, grid, edges[ei], d, c, st, stats)
-                done[ei] = True
-                stats["edges_refined"] += 1
+            if W.stats["windows"] >= st.max_windows:
+                capped = True
+                res = _kruskal(W.n_nodes, W.edges, W.closed_values(), bg.loops, Dg)
+                break
+            for ei, floor in sorted(todo.items()):
+                W.refine(ei, floor)
+        stats = W.stats
         t2 = time.perf_counter()
         for r, j in zip(res, js):
             out[j] = None if r is None else 2.0 * r[0]
         if not consistent:
             info["flags"].append(f"basin graph inconsistent with the grid bracket for directions {js}")
-        if stats["windows"] >= st.max_windows:
-            info["flags"].append("max_windows reached")
+        if capped:
+            info["flags"].append("max_windows reached: open edges taken at their lower bounds")
         info["groups"].append({"band": (round(float(t_low), 5), round(float(t_high), 5)), "directions": js,
-                               "band_voxels": int(len(bg.band)), "nodes": bg.n_nodes, "edges": len(edges),
+                               "band_voxels": int(len(bg.band)), "nodes": bg.n_nodes, "edges": len(W.edges),
                                "consistent": consistent, **mst, **stats,
                                "time_graph_s": round(t1 - t0, 3), "time_refine_s": round(t2 - t1, 3)})
     return out, info

@@ -149,7 +149,7 @@ def run_atommks(fw, p1):
     t4 = time.perf_counter()
     grid_pld = info["grid"]
     groups = info["groups"]
-    diag = {k: sum(g.get(k, 0) for g in groups) for k in ("windows", "side_test", "nearest", "grid", "edges_refined",
+    diag = {k: sum(g.get(k, 0) for g in groups) for k in ("windows", "saddles", "pockets", "pockets_explored", "ascents_failed", "edges_refined",
                                                           "band_maxima", "merged")}
     return fw, {"atommks_lcd": round(float(lcd_ref), 5), "atommks_lcd_top5": round(float(lcd_top5), 5),
                 "atommks_lcd_grid": round(lcd_grid, 5),

@@ -67,7 +67,7 @@ def spacing(rows):
                 pld_before.append(g - z)
     tol = CFG.tol["zeopp_diameter_A"]
     diag = {k: int(sum(int(r[f"refine_{k}"]) for r in rows.values()))
-            for k in ("windows", "side_test", "nearest", "grid", "edges_refined", "band_maxima", "merged")}
+            for k in ("windows", "saddles", "pockets", "pockets_explored", "ascents_failed", "edges_refined", "band_maxima", "merged")}
     t = {k: round(sum(float(r[k]) for r in rows.values()), 1)
          for k in ("time_field_s", "time_lcd_s", "time_lcd_top5_s", "time_pld_s", "time_pld_refine_s")}
     t["before_s"] = round(t["time_field_s"] + t["time_lcd_top5_s"] + t["time_pld_s"] - t["time_pld_refine_s"], 1)
