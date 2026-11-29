@@ -177,7 +177,7 @@ def component_extent(task):
     home = labels[1:-1, 1:-1, 1:-1]
     idx = np.argwhere(home > 0)
     L = home[tuple(idx.T)]
-    frac = (idx + 0.5) / n + pot[L]
+    frac = (idx + 0.5) / n - pot[L]  # a voxel of label L is the image, displaced by pot[L], of the reference copy
     z = (frac @ C) @ nrm
     cm = comp[L]
     winds = {int(c) for c, ds in loops.items() if any(d[i] != 0 for d in ds)}
