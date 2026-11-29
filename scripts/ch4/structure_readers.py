@@ -3,6 +3,9 @@
 Datasets (all paths under the workspace):
   iza    data/raw/iza_bulk_structures/<FW>.cif                     231, ASE (symmetry applied)
   slabs  data/raw/slabs_likely_min_energy/*.cif                    845, ASE (P1 slab cells)
+  relaxed data/raw/relaxed_bulk_structures/zz_<FW>ff.cif           217, ASE (P1): the force-field-relaxed parents
+                                                                   the slabs were cut from (queue A4, spec §6.3b);
+                                                                   ID = the framework code <FW>
   wang   data/derived/wang_structures_v1/Zeolites/*.cif            4,194: 4,146 hypothetical (PCOD format,
                                                                    one pymatgen P1 file) + 48 IZA codes (ASE)
   pcod   data/raw/pcod_structures/<number>.cif, the 2,932 IDs with a Simon methane label
@@ -33,6 +36,7 @@ import provenance
 W = provenance.WORKSPACE
 IZA_DIR = W / "data" / "raw" / "iza_bulk_structures"
 SLAB_DIR = W / "data" / "raw" / "slabs_likely_min_energy"
+RELAXED_DIR = W / "data" / "raw" / "relaxed_bulk_structures"
 WANG_DIR = W / "data" / "derived" / "wang_structures_v1" / "Zeolites"
 WANG_CHECKS = W / "data" / "derived" / "wang_structures_v1" / "structure_checks.csv"
 PCOD_DIR = W / "data" / "raw" / "pcod_structures"
@@ -155,6 +159,14 @@ def list_slabs():
     return [(p.stem, p, "ase") for p in sorted(SLAB_DIR.glob("*.cif"))]
 
 
+def list_relaxed():
+    """The 217 relaxed parents; ID = framework code (zz_ABWff.cif -> ABW), as in the slab file names."""
+    out = []
+    for p in sorted(RELAXED_DIR.glob("zz_*ff.cif")):
+        out.append((p.stem[3:-2], p, "ase"))
+    return out
+
+
 def list_wang():
     """Workspace IDs as in zeoscreen.diffusion.label_id: 'h' + number, or the lower-case IZA code."""
     out = []
@@ -173,7 +185,7 @@ def list_pcod():
     return [(i, PCOD_DIR / f"{i[1:]}.cif", "read_pcod") for i in ids]
 
 
-LISTS = {"iza": list_iza, "slabs": list_slabs, "wang": list_wang, "pcod": list_pcod}
+LISTS = {"iza": list_iza, "slabs": list_slabs, "wang": list_wang, "pcod": list_pcod, "relaxed": list_relaxed}
 
 
 def read(path, reader):
