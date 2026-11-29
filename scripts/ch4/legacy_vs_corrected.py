@@ -3,8 +3,10 @@
 Inputs (all under the workspace):
   legacy, archived     data/raw/legacy_descriptors_2020/{iza_bulk,slabs_minEnergy}.csv (copies of
                        archive/…/notebooks/csv/; IZA at Si = O = 1.35 Å, slabs at covalent radii)
-  legacy, fresh        data/derived/legacy_vs_corrected_v1/legacy_runs/<set>_<radii>/legacy.csv
-                       (scripts/ch4/legacy_run.py: the code at tag legacy-2024, run as test_gridGen runs it)
+  legacy, fresh        data/derived/legacy_vs_corrected_v1/legacy_runs/<set>_<radii>_rep<abc>/legacy.csv
+                       (scripts/ch4/legacy_run.py: the code at tag legacy-2024, run as test_gridGen runs it,
+                       on one cell (rep111) or on the archived repeated cells (rep222, rep221); see IZA_RUNS,
+                       SLAB_RUNS)
   corrected            data/derived/{iza,slab}_descriptors_v1/summary.csv (describe(), h = 0.1 Å)
 
 Run from code/atomMKS:  uv run python scripts/ch4/legacy_vs_corrected.py [OUT]
@@ -17,7 +19,9 @@ Pre-registered rules (logbook 2026-11-29_A4-old-new-slab-similarity.md, root com
   R3 large cavity               LCD > 7.0
 A corrected `None` (no channel) counts as PLD = 0. Legacy blocked structures (about 1.1 Å) are used as is.
 Bulk pairs: legacy pld against corrected pld_c (like-for-like) and against corrected pld (max over axes).
-Slabs: legacy pld against pld_through; LCD against lcd_slab. Orthogonal: all cell angles within 0.01° of 90°.
+Slabs: legacy pld against pld_through; LCD against lcd_slab. Orthogonal: all cell angles within config
+[cells] orthogonal_angle_tol_deg (0.001°) of 90° (the pre-registration said 0.01°; corrected to the config value,
+which moves only RSN and its 6 slabs).
 """
 
 import json
@@ -35,6 +39,20 @@ from atommks import ch4_config  # noqa: E402
 W = provenance.WORKSPACE
 RAW = W / "data" / "raw" / "legacy_descriptors_2020"
 DER = provenance.DERIVED
+# Legacy runs (legacy_runs/<name>/legacy.csv, scripts/ch4/legacy_run.py) -> column tag
+IZA_RUNS = {"iza_1.35_rep111": "rep111", "iza_1.35_rep222": "rep222"}
+SLAB_RUNS = {"slabs_1.35_rep111": "rep111", "slabs_1.35_rep221": "rep221",
+             "slabs_Si=1.35,O=1.35,H=1.0_rep221": "rep221H10", "slabs_cov_rep221": "rep221cov"}
+# Which legacy variants get flip and difference tables (the others are reproduction checks)
+FLIP_VARIANTS = {"iza": ("arch", "rep111"), "slabs": ("arch", "rep111", "rep221")}
+# Reproduction checks: (fresh, archived) pairs that should be identical if the protocol is right
+REPRO = {"iza": [("rep222", "arch")], "slabs": [("rep221H10", "arch"), ("rep221cov", "arch"), ("rep221", "arch")]}
+LABEL = {"arch": "archived 2020 values (repeated cells; IZA 2x2x2, slabs 2x2x1 with H 1.0)",
+         "rep111": "fresh, as tests/legacy/test_gridGen.py (one cell)",
+         "rep222": "fresh, IZA 2x2x2, Si=O=1.35 (reproduces the archive)",
+         "rep221": "fresh, slabs 2x2x1, production radii Si=O=1.35, H=1.20 (spec's 1.35 batch)",
+         "rep221H10": "fresh, slabs 2x2x1, Si=O=1.35, H=1.0 (reproduces the archive)",
+         "rep221cov": "fresh, slabs 2x2x1, covalent radii, 20-slab sample"}
 RULES = {
     "R1_admits_2.0": ("pld", lambda x: x >= 2.0),
     "R2_admits_3.8_blocks_4.3": ("pld", lambda x: (x >= 3.8) & (x < 4.3)),
@@ -42,9 +60,12 @@ RULES = {
 }
 
 
+ANGLE_TOL = ch4_config.load().orthogonal_angle_tol  # config [cells] orthogonal_angle_tol_deg (0.001°; T10's split)
+
+
 def orthogonal(cellpar):
     ang = np.array([float(v) for v in str(cellpar).split()][3:])
-    return bool(np.all(np.abs(ang - 90.0) < 0.01))
+    return bool(np.all(np.abs(ang - 90.0) <= ANGLE_TOL))
 
 
 def load_legacy_fresh(out, name):
@@ -79,10 +100,11 @@ def build_iza(out):
     a = pd.read_csv(RAW / "iza_bulk.csv", index_col=0).set_index("cif")
     t["leg_arch_pld"] = a["pld"]
     t["leg_arch_lcd"] = a["lcd"]
-    f = load_legacy_fresh(out, "iza_1.35")
-    if f is not None:
-        t["leg_fresh135_pld"] = f["pld"]
-        t["leg_fresh135_lcd"] = f["lcd"]
+    for name, col in IZA_RUNS.items():
+        f = load_legacy_fresh(out, name)
+        if f is not None:
+            t[f"leg_{col}_pld"] = f["pld"]
+            t[f"leg_{col}_lcd"] = f["lcd"]
     return t
 
 
@@ -98,7 +120,7 @@ def build_slabs(out):
     a = pd.read_csv(RAW / "slabs_minEnergy.csv", index_col=0).set_index("cif")
     t["leg_arch_pld"] = a["pld"]
     t["leg_arch_lcd"] = a["lcd"]
-    for name, col in (("slabs_1.35", "fresh135"), ("slabs_cov", "freshcov")):
+    for name, col in SLAB_RUNS.items():
         f = load_legacy_fresh(out, name)
         if f is not None:
             f.index = f.index.str.replace(r"^zz_", "", regex=True)
@@ -110,7 +132,7 @@ def build_slabs(out):
 def comparisons(t, dataset):
     """(label, legacy column prefix, corrected PLD column) pairs available in t."""
     out = []
-    for leg in ("arch", "fresh135", "freshcov"):
+    for leg in FLIP_VARIANTS[dataset]:
         if f"leg_{leg}_pld" not in t:
             continue
         out.append((leg, "corr_pld_c"))
@@ -149,8 +171,7 @@ def tables(t, dataset):
 def reproduction(t, dataset):
     """Does the fresh legacy run reproduce the archived legacy values (same radii)?"""
     rows = []
-    pairs = [("fresh135", "arch")] if dataset == "iza" else [("freshcov", "arch")]
-    for a, b in pairs:
+    for a, b in REPRO[dataset]:
         if f"leg_{a}_pld" not in t:
             continue
         s = t[t[f"leg_{a}_pld"].notna() & t[f"leg_{b}_pld"].notna()]
@@ -158,6 +179,8 @@ def reproduction(t, dataset):
             d = (s[f"leg_{a}_{q}"] - s[f"leg_{b}_{q}"]).abs()
             rows.append({"dataset": dataset, "fresh": a, "archived": b, "quantity": q, "n": int(len(s)),
                          "identical_1e-4": int((d < 1e-4).sum()), "within_0.15": int((d <= 0.15).sum()),
+                         "mean_diff_fresh_minus_arch": round(float((s[f"leg_{a}_{q}"] - s[f"leg_{b}_{q}"]).mean()), 4)
+                         if len(d) else None,
                          "max_abs_diff": round(float(d.max()), 4) if len(d) else None,
                          "differing_ids": ";".join(list(s.index[d >= 1e-4])[:20])})
     return rows
