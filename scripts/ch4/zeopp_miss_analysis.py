@@ -55,6 +55,7 @@ FLAGS = {a.split("=")[0]: (a.split("=", 1)[1] if "=" in a else True) for a in sy
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 OUT = Path(ARGS[0]) if ARGS else provenance.DERIVED / "zeopp_miss_analysis_v1"
 REF = Path(FLAGS.get("--ref", W / "data" / "derived" / "zeopp_reference_v1"))
+REF_TABLE = REF / "iza.csv" if (REF / "iza.csv").exists() else REF / "structures.csv"  # A1c: --inputs runs
 ZEOPP = W / "code" / "third_party" / "zeo++-0.3" / "network"
 AXES = "abc"
 SAMPLE_STEP = 0.005  # Å between F_at samples along a Voronoi edge
@@ -234,7 +235,7 @@ def classify(q, row, net, shifts, tol):
 def main():
     head, state = provenance.check_tree(OUT, "--allow-dirty" in FLAGS)
     (OUT / "nt2").mkdir(parents=True, exist_ok=True)
-    with open(REF / "iza.csv") as fh:
+    with open(REF_TABLE) as fh:
         table = {r["framework"]: r for r in csv.DictReader(fh)}
     miss_rows = []
     if (REF / "misses.csv").exists():
@@ -276,7 +277,7 @@ def main():
                                                             "network": nets[fw], "shifted_grids": shifts[fw]} for fw in fws}))
     prov = provenance.record(__file__, CFG, head, state,
                              inputs={"misses": str((REF / "misses.csv").relative_to(W)) if miss_rows else None,
-                                     "n_misses": len(miss_rows), "iza_csv_sha256": provenance.sha256(REF / "iza.csv")},
+                                     "n_misses": len(miss_rows), "table": REF_TABLE.name, "iza_csv_sha256": provenance.sha256(REF_TABLE)},
                              frameworks=fws, extra_controls=extra, network_only=net_only, sample_step_A=SAMPLE_STEP,
                              zeopp_binary_sha256=provenance.sha256(ZEOPP), wall_time_s=round(time.perf_counter() - t0, 1))
     (OUT / "provenance.json").write_text(to_json(prov))
