@@ -16,6 +16,9 @@ dependencies = ["numpy", "scipy", "ase", "pandas", "dtaidistance"]
 legacy = ["scikit-image<0.25", "edt", "toolz", "numba"]
 
 [dependency-groups]
+analysis = [
+    "scikit-learn>=1.9.1",
+]
 dev = ["pytest"]
 
 [build-system]
