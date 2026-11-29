@@ -10,6 +10,11 @@ CPU: one KD-tree thread and one BLAS thread per process. The number of processes
 `--poll` seconds: at most --busy-procs (default 3) while any Docker container whose name contains
 "env-main" (agent campaigns) or "mofography" (A2b) is running, otherwise --procs (default 6).
 
+Memory: the channel graph of a large slab takes several GB (about 0.3 GB per 1000 Å^3 measured on SOF
+[1,1,1]; the largest slab cell is 107,000 Å^3). Structures run largest first, and one is started only while
+the estimated memory of those running plus its own stays within --mem-gb (default 28); a structure is
+always started when nothing else runs. Estimate (GB): slab 0.4 + 0.2 V/1000, bulk 0.3 + 0.03 V/1000.
+
 Flags (all scripts):
   OUT                 output folder (default: data/derived/<set>_descriptors_v1); data/derived needs a clean tree
   --procs=6 --busy-procs=3 --poll=60
@@ -17,6 +22,7 @@ Flags (all scripts):
   --allow-dirty       only for outputs outside data/derived
   --summarise-only    rebuild summary.csv, run.json and README.md from the JSONs already written
   --max-tasks=20      structures per worker process before it is replaced (bounds memory)
+  --mem-gb=28         memory budget for the structures running at once (estimated from cell volume)
 """
 
 import os
@@ -64,6 +70,21 @@ def busy():
     except (OSError, subprocess.SubprocessError):
         return True  # cannot tell: be conservative
     return any("env-main" in n or "mofography" in n for n in names)
+
+
+def cell_volume(path):
+    """Volume (Å^3) from the CIF's cell lines, without reading the structure (for scheduling only)."""
+    import re
+
+    from ase.geometry import cellpar_to_cell
+
+    text = Path(path).read_text(errors="replace")
+    par = [float(re.search(k + r"\s+([0-9.]+)", text).group(1)) for k in R.CELL_KEYS]
+    return float(abs(np.linalg.det(cellpar_to_cell(par))))
+
+
+def mem_estimate_gb(dataset, volume):
+    return 0.4 + 0.2 * volume / 1000 if KIND[dataset] == "slab" else 0.3 + 0.03 * volume / 1000
 
 
 def _write_json(path, obj):
@@ -212,15 +233,18 @@ def main(dataset, notes=""):
                              host={"cpus": os.cpu_count(), "machine": platform.machine()})
     if not flags.get("--summarise-only"):
         todo = [i for i in items if not (out / "json" / f"{i[0]}.json").exists()]
+        est = {i[0]: mem_estimate_gb(dataset, cell_volume(i[1])) for i in todo}
+        todo.sort(key=lambda i: -est[i[0]])  # largest first, so the run ends with small structures
         procs, busy_procs = int(flags.get("--procs", 6)), int(flags.get("--busy-procs", 3))
-        poll = float(flags.get("--poll", 60))
+        poll, budget = float(flags.get("--poll", 60)), float(flags.get("--mem-gb", 28))
         log(out, f"{dataset}: {len(items)} inputs, {len(items) - len(todo)} already done, {len(todo)} to run; "
-                 f"commit {head[:7]} ({state}); procs {procs} (busy {busy_procs})")
+                 f"commit {head[:7]} ({state}); procs {procs} (busy {busy_procs}); memory budget {budget} GB "
+                 f"(largest estimate {max(est.values(), default=0):.1f} GB)")
         t0 = time.perf_counter()
         ctx = mp.get_context("spawn")
         with ProcessPoolExecutor(max_workers=procs, mp_context=ctx,
                                  max_tasks_per_child=int(flags.get("--max-tasks", 20))) as ex:
-            pending, queue, done, nfail = set(), list(todo), 0, 0
+            pending, queue, done, nfail = {}, list(todo), 0, 0
             last_check, allowed = 0.0, busy_procs
             while queue or pending:
                 if time.time() - last_check > poll:
@@ -230,10 +254,17 @@ def main(dataset, notes=""):
                         log(out, f"workers allowed: {new} ({'agent campaign or mofography running' if b else 'idle'})")
                     allowed, last_check = new, time.time()
                 while queue and len(pending) < allowed:
-                    sid, path, reader = queue.pop(0)
-                    pending.add(ex.submit(work, (sid, str(path), reader, dataset, str(out))))
-                finished, pending = wait(pending, timeout=poll, return_when=FIRST_COMPLETED)
+                    used = sum(pending.values())
+                    k = next((j for j, i in enumerate(queue) if used + est[i[0]] <= budget), None)
+                    if k is None and not pending:
+                        k = 0  # nothing running: start the next one even if it is over budget
+                    if k is None:
+                        break
+                    sid, path, reader = queue.pop(k)
+                    pending[ex.submit(work, (sid, str(path), reader, dataset, str(out)))] = est[sid]
+                finished, _ = wait(list(pending), timeout=poll, return_when=FIRST_COMPLETED)
                 for f in finished:
+                    pending.pop(f)
                     sid, status, sec, err = f.result()
                     done += 1
                     nfail += status != "ok"

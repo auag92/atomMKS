@@ -38,6 +38,8 @@ floor_offset_h = 1.0           # path nodes have F >= PLD/2 - floor_offset_h * h
 cost_floor_A = 0.05            # F is floored at this in the step cost length * (F_u^-2 + F_v^-2) / 2 (spec)
 slab_margin_radius_A = 1.35    # slab: layers kept from (lower plane - m) to (upper plane + m), with
 slab_margin_extra_A = 2.0      #   m = min(half the vacuum, PLD/2 + slab_margin_radius_A + slab_margin_extra_A) (spec)
+slab_trim_open_layer = false   # true: start at the fully open vacuum layer nearest the slab instead (halves the
+                               #   graph of big slabs, but moves near-tie paths: SOF [1,1,1] tortuosity 1.118 -> 1.155)
 profile_spacing_A = 0.1        # the radius profile is F resampled at this arc-length step (spec)
 closed_loop = true             # bulk: close the path on the image of its own first voxel, so its length is one
                                #   period of the channel (the spec's open segment is not, in tilted cells)

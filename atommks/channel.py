@@ -80,6 +80,7 @@ class ChannelSettings:
     cost_floor_A: float = 0.05  # F is floored at this in the cost (spec)
     margin_radius_A: float = 1.35  # slab margin m = min(half vacuum, r* + margin_radius + margin_extra)
     margin_extra_A: float = 2.0
+    slab_trim_open_layer: bool = False  # slab: start at the fully open layer nearest the slab (saves memory)
     profile_spacing_A: float = 0.1  # resampling step of the radius profile
     closed_loop: bool = True  # bulk: close the path on the image of its first voxel (one exact period)
     recut_passes: int = 2  # bulk: re-cut at the loop's midpoint up to this many times while the cost drops
@@ -93,6 +94,7 @@ class ChannelSettings:
         c = cfg.raw["channel"]
         return cls(floor_offset_h=float(c["floor_offset_h"]), cost_floor_A=float(c["cost_floor_A"]),
                    margin_radius_A=float(c["slab_margin_radius_A"]), margin_extra_A=float(c["slab_margin_extra_A"]),
+                   slab_trim_open_layer=bool(c.get("slab_trim_open_layer", False)),
                    profile_spacing_A=float(c["profile_spacing_A"]), closed_loop=bool(c["closed_loop"]),
                    recut_passes=int(c["recut_passes"]),
                    smooth_half_width=int(c["smooth_half_width_voxels"]), smooth_passes=int(c["smooth_passes"]),
@@ -136,21 +138,30 @@ def _slab_normal(cell):
     return (nrm, c_perp) if c_perp > 0 else (-nrm, -c_perp)
 
 
+def _end_to_end(M, pbc_t):
+    """M restricted to its components (26-connected, wrapped on periodic transverse axes) that touch both
+    layer 0 and layer L-1: pockets and side channels cannot be on the path, so they need no nodes."""
+    labels, width, comp, _, _ = periodic_components(M, (False,) + tuple(pbc_t))
+    home = comp[labels[tuple(slice(w, w + k) for w, k in zip(width, M.shape))]]
+    both = np.intersect1d(np.unique(home[0][home[0] > 0]), np.unique(home[-1][home[-1] > 0]))
+    return np.isin(home, both) & M
+
+
 def _build_graph(W, M, steps, pbc_t, cost_floor):
     """Sparse graph over the nodes M of the work array W (axis 0 = path axis, never wrapped).
 
     Returns (G, pts, node): G is the (N, N) csr matrix of step costs, pts the work indices of the nodes,
-    node the work array of node numbers (-1 where no node).
+    node the work array of node numbers (-1 where no node). Indices are int32 to halve the memory.
     """
     L = W.shape[0]
-    pts = np.argwhere(M)
+    pts = np.argwhere(M).astype(np.int32)
     N = len(pts)
-    node = np.full(W.shape, -1, dtype=np.int64)
-    node[tuple(pts.T)] = np.arange(N)
+    node = np.full(W.shape, -1, dtype=np.int32)
+    node[tuple(pts.T)] = np.arange(N, dtype=np.int32)
     inv2 = 1.0 / np.maximum(W[tuple(pts.T)].astype(np.float64), cost_floor) ** 2
     rows, cols, vals = [], [], []
-    shape = np.array(W.shape)
-    for e in _OFFSETS:
+    shape = np.array(W.shape, dtype=np.int32)
+    for e in _OFFSETS.astype(np.int32):
         q = pts + e
         ok = (q[:, 0] >= 0) & (q[:, 0] < L)
         for t, per in ((1, pbc_t[0]), (2, pbc_t[1])):
@@ -158,8 +169,9 @@ def _build_graph(W, M, steps, pbc_t, cost_floor):
                 q[:, t] %= shape[t]
             else:
                 ok &= (q[:, t] >= 0) & (q[:, t] < shape[t])
-        src = np.flatnonzero(ok)
+        src = np.flatnonzero(ok).astype(np.int32)
         dst = node[tuple(q[src].T)]
+        del q, ok
         keep = dst >= 0
         src, dst = src[keep], dst[keep]
         length = float(np.linalg.norm(e @ steps))
@@ -167,7 +179,8 @@ def _build_graph(W, M, steps, pbc_t, cost_floor):
         cols.append(dst)
         vals.append(length * 0.5 * (inv2[src] + inv2[dst]))
     rows, cols, vals = np.concatenate(rows), np.concatenate(cols), np.concatenate(vals)
-    return csr_matrix((vals, (rows, cols)), shape=(N, N)), pts, node
+    G = csr_matrix((vals, (rows, cols)), shape=(N, N))
+    return G, pts, node
 
 
 def _route(G, sources, targets):
@@ -196,6 +209,7 @@ def _shortest_path(W, M, steps, pbc_t, cost_floor, close=False, loop_sources=Non
 
     Returns (work indices (N, 3), cost, n_nodes, n_edges, closed) or None if layer L-1 is unreachable.
     """
+    M = _end_to_end(M, pbc_t)
     if not M.any():
         return None
     G, pts, node = _build_graph(W, M, steps, pbc_t, cost_floor)
@@ -316,15 +330,32 @@ def widest_path(F, grid, axis, pld, slab=None, settings=None):
         m = min(0.5 * vac, r_star + st.margin_radius_A + st.margin_extra_A)
         z = (np.arange(n[2]) + 0.5) / n[2] * c_perp  # rolled-frame heights of the layers
         keep = np.flatnonzero((z >= lower - m) & (z <= upper + m))
-        lo_layer = int(keep[0])
-        W = np.moveaxis(np.roll(F, -cut, axis=2), 2, 0)[keep[0]:keep[-1] + 1]
-        res = _shortest_path(W, W >= floor, steps, pbc_t, st.cost_floor_A)
+        Wall = np.moveaxis(np.roll(F, -cut, axis=2), 2, 0)
+
+        def trimmed(level):
+            # Optional (slab_trim_open_layer): start and end at the fully open vacuum layer nearest the slab,
+            # within the margin. Halves the graph of large slabs, but can change which pore mouth a near-tie
+            # path takes (SOF [1,1,1]: tortuosity 1.118 -> 1.155), so the spec's margin is the default.
+            lo_k, hi_k = int(keep[0]), int(keep[-1])
+            if not st.slab_trim_open_layer:
+                return lo_k, hi_k
+            open_layer = Wall.reshape(Wall.shape[0], -1).min(axis=1) >= level
+            below = [k for k in range(lo_k, hi_k + 1) if z[k] < lower and open_layer[k]]
+            above = [k for k in range(lo_k, hi_k + 1) if z[k] > upper and open_layer[k]]
+            return (below[-1] if below else lo_k), (above[0] if above else hi_k)
+
+        def attempt(level):
+            k0, k1 = trimmed(level)
+            W = Wall[k0:k1 + 1]
+            return _shortest_path(W, W >= level, steps, pbc_t, st.cost_floor_A), k0
+
+        res, lo_layer = attempt(floor)
         fallback = False
         if res is None:
             level = grid_level()
             if level is not None and level < floor:
                 floor, fallback = level, True
-                res = _shortest_path(W, W >= floor, steps, pbc_t, st.cost_floor_A)
+                res, lo_layer = attempt(floor)
         planes = (lower, upper)
     if res is None:
         return None
