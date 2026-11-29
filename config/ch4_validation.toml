@@ -43,6 +43,9 @@ high_accuracy = "DEF"
 # epsilon and mass per element are UFF's (used only for the helium volume and the density).
 image = "poreblazer:v4.0-32e5899"   # built from code/third_party/poreblazer/Dockerfile
 cube_size_A = 0.2                   # PoreBlazer's grid ("cubelet") size; upstream default 0.2
+# PLD, LCD and D are final once the limiting-diameter step ends (stdout "Step 3/10"); the later
+# surface-area / PSD / volume steps do not change them and take hours on the largest cells.
+stop_after_limiting_diameter = true
 uff_epsilon_K = { Si = 202.15, O = 30.2, H = 22.14 }
 uff_mass = { Si = 28.085, O = 16.0, H = 1.0 }
 # The other defaults.dat lines, as upstream ships them (they do not enter PLD or LCD):

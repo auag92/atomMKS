@@ -18,7 +18,15 @@ read). For each framework the script writes, under inputs/<FW>/:
 Then, in Docker with inputs/<FW>/ mounted read-only at /in: copy them to raw/<FW>/ and run
 poreblazer.exe input.dat there (file names are relative: Fortran list-directed reads stop at a
 '/', so an absolute path in defaults.dat is read as empty). The copies are deleted afterwards.
-PoreBlazer prints PLD and LCD with format f12.2 (0.01 Å) in summary.dat (poreblazer.f90:1224).
+PoreBlazer prints PLD and LCD with format f12.2 (0.01 Å) to stdout and to summary.dat, with the
+same variables and format (poreblazer.f90:1196-1226).
+Early stop (config [poreblazer] stop_after_limiting_diameter, default true; --full overrides):
+PLD, LCD and D come from the subroutine limiting_diameter, which runs second (poreblazer.f90:118).
+The later steps (surface area, pore-size distribution, volumes) do not change them and take hours
+on the largest cells (the PSD step tries 10000 random points, each against up to every cube). So
+the script watches stdout.txt (unbuffered: GFORTRAN_UNBUFFERED_PRECONNECTED=y in the image), stops
+the container when "Step 3/10" appears, and parses PLD, LCD and D from stdout; summary.dat is then
+incomplete (its unit is not flushed).
 --checked (default on) repeats every run with the -fcheck=bounds binary into raw_checked/<FW>/,
 to catch out-of-bounds array writes (its percolation arrays hold 100000 labels).
 
@@ -54,6 +62,7 @@ OUT = Path(ARGS[0]) if ARGS else provenance.DERIVED / "poreblazer_reference_v1"
 PROCS = int(FLAGS.get("--procs", 3))
 CUBE = float(FLAGS.get("--cube", PB["cube_size_A"]))
 CHECKED = "--no-checked" not in FLAGS
+EARLY = bool(PB.get("stop_after_limiting_diameter", True)) and "--full" not in FLAGS
 DROP = ("probe_occupiable_volume.xyz", "new.xyz")  # large point clouds; not needed for PLD/LCD
 INPUTS = ("input.dat", "defaults.dat", "atoms_hs.dat")
 
@@ -118,27 +127,55 @@ def run_one(fw, sub, exe):
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
-    cmd = ["docker", "run", "--rm", "--cpus=1", "--network=none", "--user", f"{os.getuid()}:{os.getgid()}",
+    name = f"a2b-poreblazer-{sub}-{fw.lower()}-{os.getpid()}"
+    cmd = ["docker", "run", "--rm", "--name", name, "--cpus=1", "--network=none", "--user", f"{os.getuid()}:{os.getgid()}",
            "-v", f"{(OUT / 'inputs' / fw).resolve()}:/in:ro", "-v", f"{out.resolve()}:/work", "-w", "/work",
            PB["image"], "sh", "-c", f"cp /in/* . && {exe} input.dat > stdout.txt 2> stderr.txt"]
     t0 = time.perf_counter()
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    stopped = False
+    while proc.poll() is None:
+        time.sleep(1.0)
+        so = out / "stdout.txt"
+        if EARLY and so.exists() and "Step 3/10" in so.read_text(errors="replace"):
+            subprocess.run(["docker", "kill", name], capture_output=True)
+            stopped = True
+            break
+    _, err = proc.communicate()
+    code = 0 if stopped else proc.returncode
     dt = time.perf_counter() - t0
-    for name in DROP + INPUTS + (f"{fw}.xyz",):  # inputs are kept once, in inputs/<FW>/
-        (out / name).unlink(missing_ok=True)
+    for fname in DROP + INPUTS + (f"{fw}.xyz",):  # inputs are kept once, in inputs/<FW>/
+        (out / fname).unlink(missing_ok=True)
     vals = parse(out)
-    vals.update({"exit": proc.returncode, "time_s": round(dt, 2),
-                 "docker_stderr": (proc.stderr.strip() + " " + (out / "stderr.txt").read_text().strip()
-                                   if (out / "stderr.txt").exists() else proc.stderr.strip())[:300]})
+    se = (out / "stderr.txt").read_text().strip() if (out / "stderr.txt").exists() else ""
+    vals.update({"exit": code, "stopped_after_limiting_diameter": stopped, "time_s": round(dt, 2),
+                 "docker_stderr": (err.strip() + " " + se).strip()[:300]})
     return fw, sub, vals
 
 
 def parse(out):
-    """summary.dat keys written by poreblazer.f90 (V_A^3, RHO_g/cm^3, PLD_A, LCD_A, D)."""
+    """PLD, LCD, D from stdout.txt (poreblazer.f90:1196-1206) and V, density, and (in full runs)
+    PLD, LCD, D from summary.dat (V_A^3, RHO_g/cm^3, PLD_A, LCD_A, D; :1224-1226)."""
     res = {"volume_A3": None, "density": None, "pld": None, "lcd": None, "D": None}
+    so = out / "stdout.txt"
+    if so.exists():
+        for line in so.read_text(errors="replace").splitlines():
+            t = line.split()
+            if line.strip().startswith("Pore limiting diameter in A:"):
+                res["pld"] = float(t[-1])
+            elif line.strip().startswith("Maximum pore diameter in A:"):
+                res["lcd"] = float(t[-1])
+            elif line.strip().startswith("The system is percolated in"):
+                res["D"] = int(t[5])
+            elif line.strip().startswith("System volume in A^3:"):
+                res["volume_A3"] = float(t[-1])
+            elif line.strip().startswith("System density, g/cm^3:"):
+                res["density"] = float(t[-1])
+    from_stdout = dict(res)
+    res = {k: None for k in res}
     f = out / "summary.dat"
     if not f.exists():
-        return res
+        return from_stdout
     for line in f.read_text(errors="replace").splitlines():
         tok = line.split()
         if len(tok) < 2:
@@ -149,6 +186,11 @@ def parse(out):
                 res[key] = int(tok[1]) if key == "D" else float(tok[1])
             except ValueError:
                 pass
+    for k, v in from_stdout.items():  # summary.dat is incomplete after an early stop
+        if res[k] is None:
+            res[k] = v
+        elif v is not None and v != res[k]:
+            raise ValueError(f"{out}: {k} differs between stdout ({v}) and summary.dat ({res[k]})")
     return res
 
 
@@ -198,7 +240,7 @@ def main():
                     "source": "github.com/SarkisovGroup/PoreBlazer",
                     "commit": (provenance.WORKSPACE / "code/third_party/poreblazer/upstream/COMMIT").read_text().strip(),
                     "command": "cp /in/* . && poreblazer.exe input.dat (cwd raw/<FW>/, inputs/<FW>/ mounted read-only at /in)",
-                    "checked_binary_rerun": CHECKED},
+                    "checked_binary_rerun": CHECKED, "stop_after_limiting_diameter": EARLY},
         settings={"cube_size_A": CUBE, "sigma_A": {el: 2.0 * r for el, r in CFG.radii.items()},
                   "poreblazer_config": PB, "processes": PROCS},
         sha256={p: provenance.sha256(provenance.PKG / p) for p in
