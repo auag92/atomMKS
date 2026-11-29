@@ -1,7 +1,7 @@
 """Queue A3 (Ch4 spec §6.3): describe() for the 4,194 structures of Wang et al. 2026 (data/derived/wang_structures_v1/), for A5 (E-transport) and B3.
 
 Run from code/atomMKS (background, logged, resumable):
-    uv run python scripts/ch4/descriptors_wang.py [OUT] [--procs=6] [--busy-procs=3] [--sample=N --seed=S] [--only=ID,...]
+    uv run python scripts/ch4/descriptors_wang.py [OUT] [--procs=6] [--busy-procs=3] [--sample=N --seed=S] ["--only=ID;ID"]
 Default OUT: <workspace>/data/derived/wang_descriptors_v1 (refuses a dirty tree).
 Everything else: descriptor_run.py.
 """

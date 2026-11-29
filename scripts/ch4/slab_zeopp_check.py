@@ -2,7 +2,8 @@
 sensitivity of Table S4 (spec §6.3b step 5).
 
 Run from code/atomMKS:
-    uv run python scripts/ch4/slab_zeopp_check.py [OUT] [--procs=3] [--allow-dirty] [--n=20] [--only=STEM,...]
+    uv run python scripts/ch4/slab_zeopp_check.py [OUT] [--procs=3] [--allow-dirty] [--n=20] ["--only=STEM;STEM"]
+(--only takes ';'-separated file stems: slab names contain commas.)
 Default OUT: <workspace>/data/derived/slab_zeopp_check_v1 (refuses a dirty tree).
 
 Sample: the 845 slab CIFs of data/raw/slabs_likely_min_energy/, sorted by name, permuted with
@@ -143,8 +144,10 @@ def main():
     (OUT / "radii.rad").write_text("".join(f"{el} {r}\n" for el, r in CFG.radii.items()))
     sample = draw_sample()
     if "--only" in FLAGS:
-        keep = set(FLAGS["--only"].split(","))
+        keep = set(FLAGS["--only"].split(";"))
         sample = [s for s in sample if s[0].stem in keep]
+        if not sample:
+            sys.exit(f"--only matched none of the {N} sampled slabs")
     tasks = [(p, t, v) for p, t in sample for v in ("H", "noH")]
     rows = []
     t0 = time.perf_counter()

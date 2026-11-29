@@ -1,7 +1,7 @@
 """Queue A3 (Ch4 spec §6.3): describe() for the 2,932 labelled PCOD hypothetical zeolites (data/raw/pcod_structures/), for the Chapter 5 uptake contrast.
 
 Run from code/atomMKS (background, logged, resumable):
-    uv run python scripts/ch4/descriptors_pcod.py [OUT] [--procs=6] [--busy-procs=3] [--sample=N --seed=S] [--only=ID,...]
+    uv run python scripts/ch4/descriptors_pcod.py [OUT] [--procs=6] [--busy-procs=3] [--sample=N --seed=S] ["--only=ID;ID"]
 Default OUT: <workspace>/data/derived/pcod_descriptors_v1 (refuses a dirty tree).
 Everything else: descriptor_run.py.
 """

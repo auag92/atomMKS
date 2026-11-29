@@ -18,7 +18,7 @@ always started when nothing else runs. Estimate (GB): slab 0.4 + 0.2 V/1000, bul
 Flags (all scripts):
   OUT                 output folder (default: data/derived/<set>_descriptors_v1); data/derived needs a clean tree
   --procs=6 --busy-procs=3 --poll=60
-  --only=ID,ID        just these IDs        --sample=N --seed=S   a fixed random sample (timing runs)
+  "--only=ID;ID"      just these IDs (';'-separated: slab names contain commas)       --sample=N --seed=S   a fixed random sample (timing runs)
   --allow-dirty       only for outputs outside data/derived
   --summarise-only    rebuild summary.csv, run.json and README.md from the JSONs already written
   --max-tasks=20      structures per worker process before it is replaced (bounds memory)
@@ -221,8 +221,10 @@ def main(dataset, notes=""):
     cfg = ch4_config.load()
     items = R.LISTS[dataset]()
     if "--only" in flags:
-        keep = set(flags["--only"].split(","))
+        keep = set(flags["--only"].split(";"))
         items = [i for i in items if i[0] in keep]
+        if not items:
+            sys.exit("--only matched no input")
     if "--sample" in flags:
         rng = np.random.default_rng(int(flags.get("--seed", 0)))
         pick = sorted(rng.choice(len(items), size=min(int(flags["--sample"]), len(items)), replace=False))

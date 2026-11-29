@@ -1,7 +1,7 @@
 """Queue A3 (Ch4 spec §6.3): describe() for the 845 study slabs (data/raw/slabs_likely_min_energy/).
 
 Run from code/atomMKS (background, logged, resumable):
-    uv run python scripts/ch4/descriptors_slabs.py [OUT] [--procs=6] [--busy-procs=3] [--sample=N --seed=S] [--only=ID,...]
+    uv run python scripts/ch4/descriptors_slabs.py [OUT] [--procs=6] [--busy-procs=3] [--sample=N --seed=S] ["--only=ID;ID"]
 Default OUT: <workspace>/data/derived/slab_descriptors_v1 (refuses a dirty tree).
 Everything else: descriptor_run.py.
 """
