@@ -17,6 +17,20 @@ h_validation_A = 0.05       # grid spacing for the Zeo++ validation table
 h_convergence_A = [0.2, 0.1, 0.05]   # T7
 bisection_tol_r_A = 0.005   # bisection resolution on the sphere radius (diameter resolution 0.01 Å)
 
+[refinement]
+# Queue A1b (Apaar, 2026-11-29, "fix both together"): diameters refined off the voxel grid.
+# Read by atommks.bottleneck (PLD) and atommks.geometry.lcd (LCD) through ch4_config.
+# Method: atommks/bottleneck.py module docstring; logbook/2026-11-29_A1b-refinement.md.
+pld_refine = true             # false: grid-only PLD, the A1/A2 behaviour (kept for comparison)
+pld_k_spheres = 16            # nearest atoms searched for the exact three-sphere saddle of a window
+pld_search_radius_h = 3.0     # exact saddles farther than this many h from the grid pass are not used
+pld_side_step_h = 2.0         # side test: basin looked up this many h along the saddle axis, each side
+pld_window_exclusion_h = 4.0  # boundary pairs within this many h of a refined window are that window
+pld_max_windows = 20000       # safety cap per structure; edges past it keep their grid value (flagged)
+lcd_top_voxels = 5            # Nelder-Mead seeds: the highest voxels (the A1/A2 rule) ...
+lcd_local_maxima = true       # ... plus every grid local maximum within one voxel half-diagonal of the top
+lcd_max_seeds = 64            # cap on the number of seeds, highest first
+
 [slab]
 # Spec §4.3. prepare_slab lengthens c along the slab normal until the free vacuum (gap between
 # the outermost sphere surfaces, using radii_A) is at least this.

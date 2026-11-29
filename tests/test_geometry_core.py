@@ -1,8 +1,15 @@
-"""Gate 0 tests for the new geometry core (Ch4 spec §5): T1, T2, T3, T5, T6, T7, T8, T10.
+"""Gate 0 tests for the new geometry core (Ch4 spec §5): T1, T2, T3, T5, T6, T7, T8, T10,
+and the off-grid refinement of queue item A1b (tests named test_A1b_*).
 
-T4 (slabs) and T9 (channels) belong to later queue items (A2, A3).
-`uv run pytest` runs the fast tests; `uv run pytest -m slow` runs T7 (needs h = 0.05 Å)
-and T10 (every orthogonal IZA framework).
+T4 (slabs) is in test_slab.py; T9 (channels) belongs to A3.
+`uv run pytest` runs the fast tests; `uv run pytest -m slow` runs T7 (needs h = 0.05 Å),
+T10 (every orthogonal IZA framework) and the A1b checks at h = 0.05 Å.
+
+Since A1b, `describe` reports refined diameters: LCD from Nelder-Mead on F_at started at every
+grid local maximum near the top (geometry.lcd), PLD_i from bottleneck.free_sphere_diameters
+(exact saddles of F on the grid's basin graph). Both follow config [refinement]; with
+pld_refine = false the PLD is the grid-only value of A1/A2. T1, T5 and T10 test the grid-level
+percolation itself and stay grid-only.
 """
 
 import functools
@@ -19,6 +26,7 @@ import pytest
 from scipy import ndimage
 
 from atommks import ch4_config
+from atommks.bottleneck import free_sphere_diameters
 from atommks.geometry import F_at, distance_field, lcd
 from atommks.percolation import limiting_diameters, percolation_brackets, winding
 
@@ -47,10 +55,11 @@ def read_iza(fw):
         return ase.io.read(IZA_DIR / f"{fw}.cif")
 
 
-def describe(atoms, h=H):
-    """(LCD, [PLD_a, PLD_b, PLD_c]) in Å."""
+def describe(atoms, h=H, directions=None):
+    """(LCD, [PLD_a, PLD_b, PLD_c]) in Å, refined as config [refinement] says."""
     F, grid = field(atoms, h)
-    return lcd(atoms, F, grid, radii=RADII, r_cut=CFG.r_cut)[0], limiting_diameters(F, grid.pbc, tol=CFG.bisection_tol)
+    return (lcd(atoms, F, grid, radii=RADII, r_cut=CFG.r_cut, **CFG.lcd_kwargs())[0],
+            free_sphere_diameters(atoms, F, grid, directions=directions, **CFG.pld_kwargs()))
 
 
 @functools.cache
@@ -190,7 +199,7 @@ def test_T6_recell_a_plus_b(mfi):
     basis, so PLD along b' is the original crystal's free sphere for loops with n2 != n1, not
     PLD_b. In MFI the a channel (4.6 Å) winds along b', so PLD_b' > PLD_b by about 0.23 Å."""
     atoms, F, grid, (L0, _) = mfi
-    expected = limiting_diameters(F, grid.pbc, tol=CFG.bisection_tol, directions=[(1, 0, 0), (-1, 1, 0), (0, 0, 1)])
+    expected = free_sphere_diameters(atoms, F, grid, directions=[(1, 0, 0), (-1, 1, 0), (0, 0, 1)], **CFG.pld_kwargs())
     cell = atoms.cell[:]
     recelled = ase.Atoms(atoms.get_chemical_symbols(), positions=atoms.positions,
                          cell=[cell[0] + cell[1], cell[1], cell[2]], pbc=True)
@@ -274,6 +283,115 @@ def test_T10_exact_vs_tiling(fw):
         assert winds_tiling(F > 0 if lo == 0 else F >= lo, axis), (fw, axis, b)
         assert hi == lo or not winds_tiling(F >= hi, axis), (fw, axis, b)
     print(f"\nT10 {fw}: PLD {[None if b is None else round(2 * b[0], 3) for b in brackets]} agree")
+
+
+# A1b: off-grid refinement ----------------------------------------------------------------
+
+def test_A1b_refine_false_is_the_grid_value(mfi):
+    """refine=False keeps the A1/A2 grid-only PLD, for comparison."""
+    atoms, F, grid, _ = mfi
+    kw = dict(CFG.pld_kwargs(), refine=False)
+    assert free_sphere_diameters(atoms, F, grid, **kw) == limiting_diameters(F, grid.pbc, tol=CFG.bisection_tol)
+
+
+def _lta_exact():
+    """LTA's 8-ring window (centre at fractional (1/2, 1/2, 0)) and alpha-cage (1/2, 1/2, 1/2), from F_at."""
+    atoms = read_iza("LTA")
+    pts = np.array([[0.5, 0.5, 0.0], [0.5, 0.5, 0.5]]) @ atoms.cell[:]
+    window, cage = 2 * F_at(atoms, pts, radii=RADII, r_cut=CFG.r_cut)
+    return atoms, window, cage
+
+
+# h giving n = 120 (even), 119 (odd) near 0.1 Å, and 239 (odd), 240 (even) near 0.05 Å, on a = 11.919 Å
+LTA_SPACINGS = [pytest.param(0.1, 120, id="h0.1-n120"), pytest.param(0.1002, 119, id="h0.1002-n119"),
+                pytest.param(0.05, 239, id="h0.05-n239", marks=pytest.mark.slow),
+                pytest.param(0.0498, 240, id="h0.0498-n240", marks=pytest.mark.slow)]
+
+
+@pytest.mark.parametrize("h, n", LTA_SPACINGS)
+def test_A1b_LTA_window_at_any_grid_alignment(h, n):
+    """Grid PLDs of LTA depend on whether a voxel centre falls on the window (A1: n = 239 gives the
+    exact 4.1537, n = 240 gives 4.080). Refined: within 0.01 Å of the exact window for even and odd
+    n, and LCD within 0.005 Å of the exact cage."""
+    atoms, window, cage = _lta_exact()
+    F, grid = field(atoms, h)
+    assert grid.n == (n, n, n)
+    L = lcd(atoms, F, grid, radii=RADII, r_cut=CFG.r_cut, **CFG.lcd_kwargs())[0]
+    P = free_sphere_diameters(atoms, F, grid, **CFG.pld_kwargs())
+    G = limiting_diameters(F, grid.pbc, tol=CFG.bisection_tol)
+    print(f"\nA1b LTA h={h} n={n}: PLD {np.round(P, 4)} (grid {np.round(G, 4)}), exact {window:.4f}; "
+          f"LCD {L:.4f}, exact {cage:.4f}")
+    assert all(abs(p - window) <= 0.01 for p in P)
+    assert abs(L - cage) <= 0.005
+
+
+def _competition(kind, h=0.2):
+    """Two windows that the grid ranks the wrong way round (radii Si 1.35, O 1.31; h = 0.2 Å).
+
+    series: cell a x a x 2a, a = 6. An Si layer and an O layer, each with a square window; every
+        path along c crosses both, so PLD_c = 2 (a/sqrt(2) - 1.35), the Si window. Its centre is on a
+        voxel centre; the larger O window is half a voxel off in x and y, so the grid reads it lower
+        and takes it for the bottleneck.
+    parallel: one layer of Si rows along x with alternating spacings 5.8 and 6.0 (cell 11.8 x 6 x 6):
+        two rectangular windows side by side, either is enough, so PLD_c = the larger one. The small
+        window is on a voxel centre, the large one half a voxel off in x; the grid sees only the small.
+    Returns (atoms, radii, true PLD_c, the other window's diameter)."""
+    radii = {"Si": 1.35, "O": 1.31, "H": 1.20}
+    if kind == "series":
+        a = 6.0
+        atoms = ase.Atoms("SiO", positions=[[h / 2, h / 2, h / 2], [0.0, 0.0, a + h / 2]], cell=[a, a, 2 * a], pbc=True)
+        return atoms, radii, 2 * (a / np.sqrt(2) - 1.35), 2 * (a / np.sqrt(2) - 1.31)
+    w1, w2, b = 5.8, 6.0, 6.0
+    x0, y0 = h / 2 - (w1 / 2) % h, h / 2 - (b / 2) % h
+    atoms = ase.Atoms("Si2", positions=[[x0, y0, h / 2], [x0 + w1, y0, h / 2]], cell=[w1 + w2, b, 6.0], pbc=True)
+    return atoms, radii, 2 * (0.5 * np.hypot(w2, b) - 1.35), 2 * (0.5 * np.hypot(w1, b) - 1.35)
+
+
+@pytest.mark.parametrize("kind", ["series", "parallel"])
+def test_A1b_competing_bottlenecks(kind):
+    """The reported value is still the largest r for which {F >= r} winds when the grid misranks
+    two windows: refining only the grid's bottleneck would give the other window's value."""
+    h = 0.2
+    atoms, radii, true, other = _competition(kind, h)
+    F, grid = distance_field(atoms, h, radii=radii, r_cut=CFG.r_cut)
+    pc = free_sphere_diameters(atoms, F, grid, radii=radii, r_cut=CFG.r_cut, tol=CFG.bisection_tol,
+                               settings=CFG.pld_kwargs()["settings"])[2]
+    gc = limiting_diameters(F, grid.pbc, tol=CFG.bisection_tol)[2]
+    print(f"\nA1b {kind}: refined {pc:.4f}, true {true:.4f}, grid {gc:.4f}, other window {other:.4f}")
+    assert abs(pc - true) <= 0.002
+    assert abs(pc - other) >= 0.05
+    if kind == "series":
+        assert gc < true - 0.1  # the grid's bottleneck is the (larger, off-grid) O window
+    else:
+        assert gc <= other + 0.002  # the grid never sees the larger window
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("h", [0.1, 0.05])
+def test_A1b_CON_included_sphere(h):
+    """CON (A2): starting Nelder-Mead from the 5 highest voxels found a lower maximum, 0.011 Å low at
+    h = 0.05. With every local maximum near the top as a seed: the same LCD at both spacings, equal
+    to an independent lattice-sum clearance at the centre, and no higher clearance on a fine search
+    around the centre."""
+    atoms = read_iza("CON")
+    F, grid = field(atoms, h)
+    L, x = lcd(atoms, F, grid, radii=RADII, r_cut=CFG.r_cut, **CFG.lcd_kwargs())
+    old = lcd(atoms, F, grid, radii=RADII, r_cut=CFG.r_cut, n_starts=CFG.lcd_kwargs()["n_starts"], local_maxima=False)[0]
+    shifts = np.stack(np.meshgrid(*[np.arange(-2, 3)] * 3, indexing="ij"), -1).reshape(-1, 3) @ atoms.cell[:]
+    images = (atoms.positions[:, None, :] + shifts[None]).reshape(-1, 3)  # explicit lattice sum, no KD-tree
+    radius = np.repeat([RADII[sym] for sym in atoms.get_chemical_symbols()], len(shifts))
+
+    def brute(points):
+        return np.concatenate([2 * (np.linalg.norm(c[:, None, :] - images[None], axis=-1) - radius).min(axis=1)
+                               for c in np.array_split(points, max(1, len(points) // 64))])
+
+    g = np.linspace(-0.05, 0.05, 11)
+    around = x + np.stack(np.meshgrid(g, g, g, indexing="ij"), -1).reshape(-1, 3)
+    print(f"\nA1b CON h={h}: LCD {L:.5f} (top-5 seeds {old:.5f}); brute force at centre {brute(x[None])[0]:.5f}, "
+          f"max on +-0.05 A cube {brute(around).max():.5f}")
+    assert abs(brute(x[None])[0] - L) <= 1e-6
+    assert brute(around).max() <= L + 1e-6
+    assert L >= old
 
 
 # Packaging -------------------------------------------------------------------------------

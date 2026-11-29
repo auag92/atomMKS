@@ -46,6 +46,27 @@ class Ch4Config:
         return float(self.raw["geometry"]["bisection_tol_r_A"])
 
     @property
+    def refinement(self):
+        """Off-grid refinement settings (queue A1b): see config [refinement]."""
+        return dict(self.raw["refinement"])
+
+    @property
+    def pld_refine(self):
+        return bool(self.raw["refinement"]["pld_refine"])
+
+    def lcd_kwargs(self):
+        """Keyword arguments for geometry.lcd."""
+        r = self.raw["refinement"]
+        return {"n_starts": int(r["lcd_top_voxels"]), "local_maxima": bool(r["lcd_local_maxima"]),
+                "max_seeds": int(r["lcd_max_seeds"])}
+
+    def pld_kwargs(self):
+        """Keyword arguments for bottleneck.free_sphere_diameters (besides atoms, F, grid)."""
+        from .bottleneck import RefineSettings
+        return {"radii": self.radii, "r_cut": self.r_cut, "tol": self.bisection_tol, "refine": self.pld_refine,
+                "settings": RefineSettings.from_config(self)}
+
+    @property
     def min_vacuum(self):
         """Slab free vacuum below which prepare_slab pads c along the normal (Å)."""
         return float(self.raw["slab"]["min_vacuum_A"])
@@ -85,7 +106,8 @@ class Ch4Config:
     def summary(self):
         """The fields every output should record."""
         return {"config_path": str(self.path), "config_sha256": self.sha256, "reference_mode": self.reference_mode,
-                "iza_offset_A": self.raw["reference"]["iza_offset_A"], "radii_A": self.radii}
+                "iza_offset_A": self.raw["reference"]["iza_offset_A"], "radii_A": self.radii,
+                "refinement": self.raw.get("refinement")}
 
 
 def load(path=None):

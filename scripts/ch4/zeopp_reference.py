@@ -2,8 +2,17 @@
 
 Run from code/atomMKS:
     uv run python scripts/ch4/zeopp_reference.py [OUT_DIR] [--allow-dirty] [--only=MFI,LTA] [--procs=4]
+        [--h=0.05] [--reuse-zeopp=DIR]
 Default OUT_DIR: <workspace>/data/derived/zeopp_reference_v1 (needs a clean commit).
 Zeo++ binary: <workspace>/code/third_party/zeo++-0.3/network (build it first; see its README).
+
+Queue A1b additions:
+  --h=H             grid spacing for atomMKS (default: config h_validation).
+  --reuse-zeopp=DIR take the P1 CIFs and the Zeo++ .res files from an earlier run (e.g. zeopp_reference_v1)
+                    instead of writing and running them again; its radii.rad must match the config radii.
+  atomMKS columns: refined LCD (seeds per config [refinement]) and the A1/A2 top-5-seed LCD; PLD_a/b/c
+  refined off the grid (bottleneck.free_sphere_diameters, if config pld_refine) and the grid-only
+  PLD_a/b/c of A1/A2, both from the same distance field.
 
 For each CIF in data/raw/iza_bulk_structures/:
   1. read it with ASE and write a P1 CIF (p1_cifs/<FW>.cif);
@@ -47,8 +56,8 @@ import numpy as np  # noqa: E402
 from ase.neighborlist import neighbor_list  # noqa: E402
 
 from atommks import ch4_config  # noqa: E402
+from atommks.bottleneck import free_sphere_diameters  # noqa: E402
 from atommks.geometry import distance_field, lcd  # noqa: E402
-from atommks.percolation import limiting_diameters  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).parent))
 import provenance  # noqa: E402
@@ -62,6 +71,8 @@ ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 OUT = Path(ARGS[0]) if ARGS else provenance.DERIVED / "zeopp_reference_v1"
 PROCS = int(FLAGS.get("--procs", 4))
 KD_WORKERS = 1  # per process; PROCS processes in all
+H = float(FLAGS.get("--h", CFG.h_validation))
+REUSE = Path(FLAGS["--reuse-zeopp"]) if "--reuse-zeopp" in FLAGS else None
 
 
 def read_quiet(path):
@@ -87,6 +98,20 @@ def to_p1(src, dst):
             "space_group": sg.group(1) if sg else ""}
 
 
+def read_zeopp(fw):
+    """Zeo++ values of an earlier run (--reuse-zeopp)."""
+    res = REUSE / "zeopp_res" / f"{fw}.res"
+    if not res.exists():
+        return {"zeopp_di": None, "zeopp_df": None, "zeopp_dif": None,
+                **{f"zeopp_{k}_{a}": None for k in ("df", "dif") for a in AXES},
+                "zeopp_error": "no res file in reused run", "time_zeopp_s": None}
+    v = [float(x) for x in res.read_text().split()[1:10]]
+    return {"zeopp_di": v[0], "zeopp_df": v[1], "zeopp_dif": v[2],
+            **{f"zeopp_df_{a}": v[3 + i] for i, a in enumerate(AXES)},
+            **{f"zeopp_dif_{a}": v[6 + i] for i, a in enumerate(AXES)},
+            "zeopp_error": "", "time_zeopp_s": None}
+
+
 def run_zeopp(fw, p1, radfile):
     res = OUT / "zeopp_res" / f"{fw}.res"
     t0 = time.perf_counter()
@@ -107,21 +132,38 @@ def run_zeopp(fw, p1, radfile):
 
 
 def run_atommks(fw, p1):
-    """LCD (refined) and PLD_a/b/c at h_validation on the P1 file. Runs in a worker process."""
+    """LCD and PLD_a/b/c at spacing H on the P1 file, refined and grid-only. Runs in a worker process."""
     atoms, _ = read_quiet(p1)
-    h = CFG.h_validation
+    h = H
     t0 = time.perf_counter()
     F, grid = distance_field(atoms, h, radii=CFG.radii, r_cut=CFG.r_cut, workers=KD_WORKERS)
     t_field = time.perf_counter() - t0
     lcd_grid = 2.0 * float(F.max())
-    lcd_ref, centre = lcd(atoms, F, grid, radii=CFG.radii, r_cut=CFG.r_cut)
-    pld = limiting_diameters(F, grid.pbc, tol=CFG.bisection_tol)
-    dt = time.perf_counter() - t0
-    return fw, {"atommks_lcd": round(float(lcd_ref), 5), "atommks_lcd_grid": round(lcd_grid, 5),
+    t1 = time.perf_counter()
+    lcd_ref, centre = lcd(atoms, F, grid, radii=CFG.radii, r_cut=CFG.r_cut, **CFG.lcd_kwargs())
+    t2 = time.perf_counter()
+    lcd_top5 = lcd(atoms, F, grid, radii=CFG.radii, r_cut=CFG.r_cut,
+                   n_starts=CFG.lcd_kwargs()["n_starts"], local_maxima=False)[0]
+    t3 = time.perf_counter()
+    pld, info = free_sphere_diameters(atoms, F, grid, return_info=True, workers=KD_WORKERS, **CFG.pld_kwargs())
+    t4 = time.perf_counter()
+    grid_pld = info["grid"]
+    groups = info["groups"]
+    diag = {k: sum(g.get(k, 0) for g in groups) for k in ("windows", "side_test", "nearest", "grid", "edges_refined",
+                                                          "band_maxima", "merged")}
+    return fw, {"atommks_lcd": round(float(lcd_ref), 5), "atommks_lcd_top5": round(float(lcd_top5), 5),
+                "atommks_lcd_grid": round(lcd_grid, 5),
                 "atommks_lcd_centre_xyz": " ".join(f"{x:.4f}" for x in centre),
                 **{f"atommks_pld_{a}": (None if p is None else round(float(p), 5)) for a, p in zip(AXES, pld)},
+                **{f"atommks_pld_grid_{a}": (None if p is None else round(float(p), 5)) for a, p in zip(AXES, grid_pld)},
+                "pld_refined": bool(info.get("refined")),
+                "refine_consistent": all(g["consistent"] for g in groups), "refine_flags": " | ".join(info["flags"]),
+                **{f"refine_{k}": v for k, v in diag.items()},
                 "grid_n": "x".join(map(str, grid.n)), "n_voxels": int(np.prod(grid.n)),
-                "time_field_s": round(t_field, 2), "time_atommks_s": round(dt, 2)}
+                "time_field_s": round(t_field, 2), "time_lcd_s": round(t2 - t1, 3), "time_lcd_top5_s": round(t3 - t2, 3),
+                "time_pld_s": round(t4 - t3, 2),
+                "time_pld_refine_s": round(sum(g["time_graph_s"] + g["time_refine_s"] for g in groups), 2),
+                "time_atommks_s": round(time.perf_counter() - t0, 2)}
 
 
 def structure_info(p1):
@@ -161,6 +203,7 @@ def compare(row):
     plds = [row[f"atommks_pld_{a}"] for a in AXES if row[f"atommks_pld_{a}"] is not None]
     row["atommks_pld"] = max(plds) if plds else None  # spec §3: PLD = max_i PLD_i, compare with Zeo++ Df
     row["diff_pld_max"] = round(row["atommks_pld"] - row["zeopp_df"], 5) if (plds and ok and row["zeopp_df"] > 0) else None
+    row["diff_lcd_top5"] = round(row["atommks_lcd_top5"] - row["zeopp_di"], 5) if ok else None
     for a in AXES:
         z, m = row[f"zeopp_df_{a}"], row[f"atommks_pld_{a}"]
         cz, cm = channel(z, True), channel(m, False)
@@ -168,6 +211,8 @@ def compare(row):
         row[f"channel_agree_{a}"] = cz == cm
         row[f"diff_pld_{a}"] = round(m - z, 5) if (cz and cm) else None
         row[f"pld_within_{a}"] = (abs(m - z) <= tol) if (cz and cm) else None
+        g = row[f"atommks_pld_grid_{a}"]
+        row[f"diff_pld_grid_{a}"] = round(g - z, 5) if (cz and g is not None) else None
     return row
 
 
@@ -206,6 +251,12 @@ def acceptance(rows):
         "difference_atommks_minus_zeopp": {"lcd": dist(diffs_lcd), "pld_axes_with_channel": dist(diffs_pld),
                                            "pld_max_vs_df": dist(np.array([r["diff_pld_max"] for r in rows
                                                                             if r["diff_pld_max"] is not None]))},
+        "difference_grid_only_minus_zeopp": {
+            "lcd_top5_seeds": dist(np.array([r["diff_lcd_top5"] for r in rows if r.get("diff_lcd_top5") is not None])),
+            "lcd_grid_max": dist(np.array([r["atommks_lcd_grid"] - r["zeopp_di"] for r in rows if r["zeopp_di"] is not None])),
+            "pld_axes_with_channel": dist(np.array([r[f"diff_pld_grid_{a}"] for r, a in both
+                                                    if r.get(f"diff_pld_grid_{a}") is not None]))},
+        "h_A": H,
         "by_cell": by_cell,
     }
 
@@ -249,19 +300,29 @@ def main():
     radfile = OUT / "radii.rad"
     radfile.write_text("".join(f"{el} {r}\n" for el, r in CFG.radii.items()))
 
+    if REUSE is not None:
+        if (REUSE / "radii.rad").read_text() != radfile.read_text():
+            sys.exit(f"{REUSE}/radii.rad differs from the config radii; rerun Zeo++ instead of reusing it")
+    p1_dir = (REUSE if REUSE is not None else OUT) / "p1_cifs"
     rows = {}
     for src in cifs:
-        fw, p1 = src.stem, OUT / "p1_cifs" / src.name
-        rows[fw] = {"framework": fw, **to_p1(src, p1)}
+        fw, p1 = src.stem, p1_dir / src.name
+        if REUSE is None:
+            rows[fw] = {"framework": fw, **to_p1(src, p1)}
+        else:
+            rows[fw] = {"framework": fw, "ase_warnings": "", "p1_roundtrip_identical": None, "space_group": ""}
+            text = src.read_text(errors="replace")
+            sg = re.search(r"_symmetry_space_group_name_H-M\s+'([^']+)'", text)
+            rows[fw]["space_group"] = sg.group(1) if sg else ""
         rows[fw].update(structure_info(p1))
-        rows[fw].update(run_zeopp(fw, p1, radfile))
+        rows[fw].update(run_zeopp(fw, p1, radfile) if REUSE is None else read_zeopp(fw))
         print(f"zeo++ {fw}: Di {rows[fw].get('zeopp_di')} Df {[rows[fw].get(f'zeopp_df_{a}') for a in AXES]}", flush=True)
 
-    voxels = {fw: np.prod([np.ceil(rows[fw][x] / CFG.h_validation) for x in "abc"]) for fw in rows}
+    voxels = {fw: np.prod([np.ceil(rows[fw][x] / H) for x in "abc"]) for fw in rows}
     order = sorted(rows, key=lambda fw: -voxels[fw])  # biggest grids first, so the pool ends evenly
     t_start = time.perf_counter()
     with ProcessPoolExecutor(max_workers=PROCS) as pool:
-        futures = [pool.submit(run_atommks, fw, OUT / "p1_cifs" / f"{fw}.cif") for fw in order]
+        futures = [pool.submit(run_atommks, fw, p1_dir / f"{fw}.cif") for fw in order]
         for k, fut in enumerate(as_completed(futures), 1):
             fw, vals = fut.result()
             rows[fw].update(vals)
@@ -276,19 +337,27 @@ def main():
     if miss:
         write_csv(OUT / "misses.csv", miss)
     zeopp_version = (provenance.WORKSPACE / "code" / "third_party" / "zeo++-0.3" / "NEWS").read_text().splitlines()[0]
+    reuse = None
+    if REUSE is not None:
+        reuse = {"folder": str(REUSE.resolve().relative_to(provenance.WORKSPACE)) if REUSE.resolve().is_relative_to(provenance.WORKSPACE) else str(REUSE),
+                 "p1_cifs_manifest_sha256": provenance.manifest_sha256(sorted((REUSE / "p1_cifs").glob("*.cif"))),
+                 "zeopp_res_manifest_sha256": provenance.manifest_sha256(sorted((REUSE / "zeopp_res").glob("*.res"))),
+                 "iza_csv_sha256": provenance.sha256(REUSE / "iza.csv") if (REUSE / "iza.csv").exists() else None}
     prov = provenance.record(
         __file__, CFG, head, state,
         inputs={"folder": "data/raw/iza_bulk_structures", "n_cif": len(cifs),
                 "manifest_sha256": provenance.manifest_sha256(cifs)},
+        reused_zeopp_run=reuse,
         sha256={p: provenance.sha256(provenance.PKG / p) for p in
-                ("atommks/geometry.py", "atommks/percolation.py", "config/ch4_validation.toml",
+                ("atommks/geometry.py", "atommks/percolation.py", "atommks/bottleneck.py", "config/ch4_validation.toml",
                  "scripts/ch4/zeopp_reference.py")} | {"zeopp_network_binary": provenance.sha256(ZEOPP)},
         zeopp={"binary": "code/third_party/zeo++-0.3/network", "source": "archive/phd_assets/atom-testbed/n2dm/pore-analytics/zeo++-0.3",
                "folder_name": "zeo++-0.3", "NEWS_first_line": zeopp_version,
                "command": f"network -ha {CFG.zeopp_high_accuracy} -r radii.rad -resex zeopp_res/<FW>.res p1_cifs/<FW>.cif",
                "radii_file": radfile.read_text()},
-        parameters={"h_validation_A": CFG.h_validation, "radii_A": CFG.radii, "r_cut_A": CFG.r_cut,
-                    "bisection_tol_r_A": CFG.bisection_tol, "lcd_refinement": "Nelder-Mead from the 5 highest voxels",
+        parameters={"h_A": H, "h_validation_A": CFG.h_validation, "radii_A": CFG.radii, "r_cut_A": CFG.r_cut,
+                    "bisection_tol_r_A": CFG.bisection_tol, "refinement": CFG.refinement,
+                    "lcd_refinement": "Nelder-Mead from config [refinement] seeds (lcd_top5 column: the 5 highest voxels)",
                     "processes": PROCS, "kdtree_workers_per_process": KD_WORKERS,
                     "orthogonal_angle_tol_deg": CFG.orthogonal_angle_tol,
                     "tolerances": {k: CFG.tol[k] for k in ("zeopp_diameter_A", "zeopp_fraction_within", "zeopp_channel_agreement")}},

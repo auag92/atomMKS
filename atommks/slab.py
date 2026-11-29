@@ -14,6 +14,7 @@ from dataclasses import asdict, dataclass
 
 import numpy as np
 
+from .bottleneck import free_sphere_diameters
 from .geometry import RADII, WORKERS, distance_field
 from .percolation import limiting_diameters
 
@@ -108,9 +109,21 @@ def voxel_heights(grid):
     return (np.arange(grid.n[2]) + 0.5) / grid.n[2] * c_perp
 
 
-def pld_through(F, grid, tol=0.005):
-    """Through-thickness free-sphere diameter = PLD_c of the periodic slab cell (None: blocked)."""
-    return limiting_diameters(F, grid.pbc, tol=tol)[2]
+def pld_through(F, grid, tol=0.005, atoms=None, radii=None, r_cut=12.0, refine=True, settings=None,
+                return_grid=False):
+    """Through-thickness free-sphere diameter = PLD_c of the periodic slab cell (None: blocked).
+
+    With `atoms` (the prepared slab F was computed from) and refine=True, PLD_c is refined off the
+    grid (bottleneck.free_sphere_diameters, queue A1b); otherwise it is the grid-only value. Only
+    direction c is computed. return_grid=True returns (value, grid-only value).
+    """
+    c_only = [(0, 0, 1)]
+    if atoms is None or not refine:
+        v = limiting_diameters(F, grid.pbc, tol=tol, directions=c_only)[0]
+        return (v, v) if return_grid else v
+    out, info = free_sphere_diameters(atoms, F, grid, radii=radii, r_cut=r_cut, tol=tol, directions=c_only,
+                                      settings=settings, return_info=True)
+    return (out[0], info["grid"][0]) if return_grid else out[0]
 
 
 def lcd_slab(F, grid, info):
@@ -123,9 +136,15 @@ def lcd_slab(F, grid, info):
     return 2.0 * float(F[:, :, layers].max())
 
 
-def analyse_slab(atoms, h=0.1, radii=None, r_cut=12.0, min_vacuum=15.0, tol=0.005, workers=WORKERS):
-    """prepare_slab, then the distance field and the two slab descriptors. Returns a dict."""
+def analyse_slab(atoms, h=0.1, radii=None, r_cut=12.0, min_vacuum=15.0, tol=0.005, workers=WORKERS,
+                 refine=True, settings=None):
+    """prepare_slab, then the distance field and the two slab descriptors. Returns a dict.
+
+    pld_through is refined off the grid unless refine=False; pld_through_grid is the grid-only value.
+    """
     slab, info = prepare_slab(atoms, min_vacuum=min_vacuum, radii=radii)
     F, grid = distance_field(slab, h, radii=radii, r_cut=r_cut, workers=workers)
-    return {"pld_through": pld_through(F, grid, tol), "lcd_slab": lcd_slab(F, grid, info),
+    value, grid_value = pld_through(F, grid, tol, atoms=slab, radii=radii, r_cut=r_cut, refine=refine,
+                                    settings=settings, return_grid=True)
+    return {"pld_through": value, "pld_through_grid": grid_value, "lcd_slab": lcd_slab(F, grid, info),
             "grid_n": list(grid.n), **info.as_dict()}

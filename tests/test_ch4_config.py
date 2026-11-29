@@ -33,3 +33,16 @@ def test_unknown_mode_is_refused(tmp_path):
     alt.write_text(ch4_config.DEFAULT_PATH.read_text().replace('mode = "geometry_1.35"', 'mode = "zeopp"'))
     with pytest.raises(ValueError):
         ch4_config.load(alt)
+
+
+def test_refinement_section_feeds_lcd_and_pld():
+    """Queue A1b: [refinement] holds the off-grid refinement switches; lcd and PLD read them from here."""
+    cfg = ch4_config.load(ch4_config.DEFAULT_PATH)
+    r = cfg.refinement
+    kw = cfg.pld_kwargs()
+    assert kw["refine"] is r["pld_refine"] and kw["tol"] == cfg.bisection_tol and kw["radii"] == cfg.radii
+    assert kw["settings"].k_spheres == r["pld_k_spheres"]
+    assert kw["settings"].search_radius_h == r["pld_search_radius_h"]
+    assert cfg.lcd_kwargs() == {"n_starts": r["lcd_top_voxels"], "local_maxima": r["lcd_local_maxima"],
+                                "max_seeds": r["lcd_max_seeds"]}
+    assert cfg.summary()["refinement"] == r

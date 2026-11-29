@@ -8,6 +8,7 @@ The grid lives in fractional coordinates, so any cell shape works without
 converting to an orthogonal box. Depends only on numpy, scipy and ase.
 """
 
+import os
 from dataclasses import dataclass
 
 import numpy as np
@@ -15,7 +16,7 @@ from scipy.optimize import minimize
 from scipy.spatial import cKDTree
 
 RADII = {"Si": 1.35, "O": 1.35, "H": 1.20}  # Å. Si and O: the IZA hard-sphere convention
-WORKERS = 4  # cKDTree threads; this machine is shared, so not -1
+WORKERS = int(os.environ.get("ATOMMKS_WORKERS", 4))  # cKDTree threads; this machine is shared, so not -1
 
 
 @dataclass(frozen=True)
@@ -110,16 +111,54 @@ def distance_field(atoms, h=0.1, radii=None, r_cut=12.0, workers=WORKERS, chunk=
     return F, grid
 
 
-def lcd(atoms, F, grid, radii=None, r_cut=12.0, n_starts=5):
+def _half_diagonal(grid):
+    """Largest distance from a voxel centre to a point of its voxel (Å)."""
+    v = np.asarray(grid.cell, float) / np.asarray(grid.n)[:, None]
+    return 0.5 * max(np.linalg.norm(s0 * v[0] + s1 * v[1] + v[2]) for s0 in (-1, 1) for s1 in (-1, 1))
+
+
+def lcd_seeds(F, grid, n_starts=5, local_maxima=True, max_seeds=64):
+    """Flat indices of the voxels that start the LCD refinement, highest first.
+
+    The `n_starts` highest voxels (the A1/A2 rule), plus, if `local_maxima`, every voxel that is a
+    local maximum of F over its 26 periodic neighbours and lies within one voxel half-diagonal d of
+    the grid maximum. F is 1-Lipschitz, so the voxel holding the true maximum has F >= max F - d, and
+    the grid local maximum its ascent leads to is in that set too. Capped at `max_seeds`.
+    """
+    flat_F = F.ravel()
+    top = np.argpartition(flat_F, -n_starts)[-n_starts:]
+    seeds = set(int(i) for i in top)
+    if local_maxima:
+        cand = np.flatnonzero(flat_F >= flat_F.max() - _half_diagonal(grid))
+        idx = np.stack(np.unravel_index(cand, F.shape), -1)
+        n = np.array(F.shape)
+        is_max = np.ones(len(cand), bool)
+        for e in [(a, b, c) for a in (-1, 0, 1) for b in (-1, 0, 1) for c in (-1, 0, 1) if (a, b, c) != (0, 0, 0)]:
+            q = idx + e
+            for ax in range(3):
+                if grid.pbc[ax]:
+                    q[:, ax] %= n[ax]
+            inside = np.all((q >= 0) & (q < n), axis=1)
+            Fq = np.full(len(cand), -np.inf, dtype=flat_F.dtype)
+            Fq[inside] = flat_F[np.ravel_multi_index(tuple(q[inside].T), F.shape)]
+            is_max &= flat_F[cand] >= Fq
+        seeds |= set(int(i) for i in cand[is_max])
+    return sorted(seeds, key=lambda i: -flat_F[i])[:max(max_seeds, n_starts)]
+
+
+def lcd(atoms, F, grid, radii=None, r_cut=12.0, n_starts=5, local_maxima=True, max_seeds=64):
     """Included-sphere diameter, refined off the grid.
 
     Voxel centres miss the cone-shaped maxima of F, which biases 2 max F low by up to
-    about sqrt(3) h. So: run a Nelder-Mead maximisation of F from each of the `n_starts`
-    highest voxels and keep the best. Returns (diameter in Å, Cartesian centre).
+    about sqrt(3) h. So: run a Nelder-Mead maximisation of F from every seed voxel and keep the
+    best. Seeds (`lcd_seeds`): the `n_starts` highest voxels and, if `local_maxima`, every grid
+    local maximum within one voxel half-diagonal of the top (queue A1b: CON's true maximum lies in
+    a basin whose best voxel is not among the five highest). `local_maxima=False` gives the A1/A2
+    rule. Returns (diameter in Å, Cartesian centre).
     """
     field = PeriodicField(atoms, radii, r_cut)
     best_f, best_x = -np.inf, None
-    for flat in np.argpartition(F.ravel(), -n_starts)[-n_starts:]:
+    for flat in lcd_seeds(F, grid, n_starts, local_maxima, max_seeds):
         x0 = grid.cartesian(np.unravel_index(flat, F.shape))
         simplex = x0 + grid.h * np.vstack([np.zeros(3), np.eye(3)])
         res = minimize(lambda x: -field.at(x)[0], x0, method="Nelder-Mead",

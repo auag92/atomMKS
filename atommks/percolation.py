@@ -15,18 +15,12 @@ from scipy import ndimage
 AXES = np.eye(3, dtype=int)
 
 
-def winding_vectors(mask, pbc):
-    """Lattice displacements of the closed loops in the periodic pore graph of `mask`.
+def _label_graph(mask, pbc):
+    """Steps 1-3 of `winding_vectors`: padded labels and the graph of periodic images between them.
 
-    Returns an (m, 3) int array of displacements delta (in units of a, b, c), which together
-    generate every displacement a path can achieve. Empty means nothing winds. Algorithm:
-      1. pad each periodic axis by one voxel on both sides (wrap); leave others unpadded;
-      2. label the padded mask with the full 3x3x3 structure;
-      3. every padded voxel q outside the home range is the image of home voxel q' = q mod n,
-         displaced by o = (q - q') / n; each gives a graph edge label(q') -> label(q) carrying o;
-      4. walk each component of that label graph breadth-first, giving every label an integer
-         potential p with p[v] = p[u] + o on every edge; an edge that reaches a visited label
-         with p[v] != p[u] + o closes a loop with displacement delta = p[u] + o - p[v].
+    Returns (labels, width, count, adjacency). `labels` is the padded label array (padding `width` on
+    periodic axes), and adjacency[u] lists (v, o): padded label v holds the image of a voxel of label u
+    displaced by the lattice vector o (entries in {-1, 0, 1}).
     """
     mask = np.asarray(mask, dtype=bool)
     n = np.array(mask.shape)
@@ -47,33 +41,82 @@ def winding_vectors(mask, pbc):
             v = labels[tuple(q.T)].astype(np.int64)
             code = (offset + 1) @ np.array([9, 3, 1])
             keys.append((u * (count + 1) + v) * 27 + code)
-    if not keys:
-        return np.zeros((0, 3), dtype=int)
     adjacency = defaultdict(list)
-    for key in np.unique(np.concatenate(keys)).tolist():
-        pair, code = divmod(key, 27)
-        u, v = divmod(pair, count + 1)
-        o = (code // 9 - 1, code // 3 % 3 - 1, code % 3 - 1)
-        adjacency[u].append((v, o))
-        adjacency[v].append((u, (-o[0], -o[1], -o[2])))
-    potential, deltas = {}, set()
+    if keys:
+        for key in np.unique(np.concatenate(keys)).tolist():
+            pair, code = divmod(key, 27)
+            u, v = divmod(pair, count + 1)
+            o = (code // 9 - 1, code // 3 % 3 - 1, code % 3 - 1)
+            adjacency[u].append((v, o))
+            adjacency[v].append((u, (-o[0], -o[1], -o[2])))
+    return labels, width, count, adjacency
+
+
+def _walk(adjacency, count):
+    """Step 4: breadth-first potentials. Returns (component, potential, loop deltas per component)."""
+    comp = np.arange(count + 1)
+    pot = np.zeros((count + 1, 3), dtype=np.int64)
+    loops = defaultdict(set)
+    seen = set()
     for start in adjacency:
-        if start in potential:
+        if start in seen:
             continue
-        potential[start] = (0, 0, 0)
+        seen.add(start)
         queue = deque([start])
         while queue:
             u = queue.popleft()
-            pu = potential[u]
+            pu = pot[u]
             for v, o in adjacency[u]:
-                want = (pu[0] + o[0], pu[1] + o[1], pu[2] + o[2])
-                if v not in potential:
-                    potential[v] = want
+                want = (int(pu[0]) + o[0], int(pu[1]) + o[1], int(pu[2]) + o[2])
+                if v not in seen:
+                    seen.add(v)
+                    comp[v] = start
+                    pot[v] = want
                     queue.append(v)
-                elif want != potential[v]:
-                    pv = potential[v]
-                    deltas.add((want[0] - pv[0], want[1] - pv[1], want[2] - pv[2]))
+                else:
+                    pv = pot[v]
+                    delta = (want[0] - int(pv[0]), want[1] - int(pv[1]), want[2] - int(pv[2]))
+                    if delta != (0, 0, 0):
+                        loops[start].add(delta)
+    return comp, pot, loops
+
+
+def winding_vectors(mask, pbc):
+    """Lattice displacements of the closed loops in the periodic pore graph of `mask`.
+
+    Returns an (m, 3) int array of displacements delta (in units of a, b, c), which together
+    generate every displacement a path can achieve. Empty means nothing winds. Algorithm:
+      1. pad each periodic axis by one voxel on both sides (wrap); leave others unpadded;
+      2. label the padded mask with the full 3x3x3 structure;
+      3. every padded voxel q outside the home range is the image of home voxel q' = q mod n,
+         displaced by o = (q - q') / n; each gives a graph edge label(q') -> label(q) carrying o;
+      4. walk each component of that label graph breadth-first, giving every label an integer
+         potential p with p[v] = p[u] + o on every edge; an edge that reaches a visited label
+         with p[v] != p[u] + o closes a loop with displacement delta = p[u] + o - p[v].
+    """
+    labels, width, count, adjacency = _label_graph(mask, pbc)
+    if not adjacency:
+        return np.zeros((0, 3), dtype=int)
+    _, _, loops = _walk(adjacency, count)
+    deltas = set().union(*loops.values()) if loops else set()
     return np.array(sorted(deltas), dtype=int).reshape(-1, 3)
+
+
+def periodic_components(mask, pbc):
+    """The periodic components of `mask`, with a lattice potential for every padded label.
+
+    Returns (labels, width, comp, pot, loops):
+      labels  padded label array, as in `winding_vectors` (padding `width` on periodic axes);
+      comp    comp[L] = the component (a representative label) of padded label L;
+      pot     pot[L] = integer lattice vector such that the home voxels of label L belong to the
+              copy of component comp[L] displaced by pot[L] (a voxel x of L is the image, displaced
+              by pot[L], of the component's reference copy);
+      loops   {component: set of loop deltas}: the lattice vectors along which it winds. A
+              component's potentials are defined modulo the lattice its loops generate.
+    """
+    labels, width, count, adjacency = _label_graph(mask, pbc)
+    comp, pot, loops = _walk(adjacency, count)
+    return labels, width, comp, pot, dict(loops)
 
 
 def winding(mask, pbc):
