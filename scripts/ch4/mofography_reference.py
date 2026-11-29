@@ -3,6 +3,7 @@
 Run from code/atomMKS:
     uv run python scripts/ch4/mofography_reference.py [OUT_DIR] [--allow-dirty] [--only=LTA,MFI]
                                                        [--procs=3] [--timeout=7200]
+                                                       [--skip-existing] [--smallest-first] [--parse-only]
 Default OUT_DIR: <workspace>/data/derived/mofography_reference_v1 (needs a clean commit).
 Needs the Docker image named in config [mofography] image (code/third_party/mofography/Dockerfile).
 
@@ -13,6 +14,12 @@ Radii: geometry.radii_A, passed per atom to dgrid_from_atoms_rust (mofography's 
 table is never consulted). Spacing and segmentation arguments: config [mofography].
 
 Writes raw/<FW>.json (the driver's record, with any traceback), mofography.csv, provenance.json.
+
+The full run takes about a day of CPU (the single-threaded watershed on the padded 0.1 Å grid
+dominates). To use more processes than one invocation started with, run a second invocation
+with --skip-existing --smallest-first (it skips frameworks whose raw/<FW>.json already holds a
+result, checked when each job starts), then build mofography.csv from all records with
+--parse-only. The driver must be the same file for every invocation; provenance records its hash.
 """
 
 import csv
@@ -48,8 +55,21 @@ def settings():
     return {"radii_A": CFG.radii, **{k: MG[k] for k in keys}}
 
 
+def done(fw):
+    f = OUT / "raw" / f"{fw}.json"
+    if not f.exists():
+        return None
+    rec = json.loads(f.read_text())
+    return None if rec.get("error") else rec
+
+
 def run_one(fw, settings_json):
     raw = OUT / "raw"
+    if ("--skip-existing" in FLAGS or "--parse-only" in FLAGS) and done(fw) is not None:
+        rec = done(fw)
+        return fw, rec, "existing", rec.get("time_total_s")
+    if "--parse-only" in FLAGS:
+        return fw, {"error": "no result in raw/"}, "missing", None
     name = f"a2b-mofography-{fw.lower()}-{os.getpid()}"
     cmd = ["docker", "run", "--rm", "--name", name, "--cpus=1", "--network=none", "--user", f"{os.getuid()}:{os.getgid()}",
            "-e", f"RAYON_NUM_THREADS={MG['rayon_threads']}", "-e", "OMP_NUM_THREADS=1",
@@ -110,7 +130,7 @@ def main():
         par = [float(next(l.split()[1] for l in txt.splitlines() if l.startswith(k))) for k in
                ("_cell_length_a", "_cell_length_b", "_cell_length_c")]
         sizes[c.stem] = float(np.prod(np.array(par) / s["spacing_A"])) * txt.count("\n")
-    order = sorted(sizes, key=lambda fw: -sizes[fw])
+    order = sorted(sizes, key=lambda fw: sizes[fw] if "--smallest-first" in FLAGS else -sizes[fw])
     rows = {}
     t_start = time.perf_counter()
     with ThreadPoolExecutor(max_workers=PROCS) as pool:
@@ -139,6 +159,9 @@ def main():
                              "per-axis limits with percolation_all_axes_winding (scripts/ch4/mofography_driver.py)"},
         settings=s | {"image": MG["image"], "rayon_threads": MG["rayon_threads"], "processes": PROCS,
                       "timeout_s": TIMEOUT},
+        mode={k: k in FLAGS for k in ("--skip-existing", "--smallest-first", "--parse-only")},
+        records={"from_raw_json": sum(1 for r in table if r["exit"] == "existing"),
+                 "run_now": sum(1 for r in table if r["exit"] not in ("existing", "missing"))},
         sha256={p: provenance.sha256(provenance.PKG / p) for p in
                 ("config/ch4_validation.toml", "scripts/ch4/mofography_reference.py", "scripts/ch4/mofography_driver.py")},
         wall_time_s=round(time.perf_counter() - t_start, 1),

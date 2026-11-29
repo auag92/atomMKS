@@ -104,14 +104,12 @@ def terms(r, tool, q, a=None):
         out.append(("PoreBlazer nearest-fractional-image distances on a skewed cell", g("pbg_lcd_naive") - g("pbg_lcd_exact")))
         out.append(("PoreBlazer output rounding / residual", r["P_lcd"] - g("pbg_lcd_naive")))
     elif tool == "P" and q == "pld" and g("pbe_pld") is not None and g("pbg_pld26") is not None:
-        low = g("pbe_pld_low")
-        crit = (g("pbe_exactF_pld_low") if g("pbe_exactF_pld_low") is not None else low)
         out.append(("PoreBlazer 0.2 Å grid misses the window centre (grid sampling)", g("pbg_pld26") - r["A_pld"]))
         out.append(("PoreBlazer 6-neighbour clusters and 'occupies every plane' test on its grid",
-                    crit - g("pbg_pld26")))
-        out.append(("PoreBlazer nearest-fractional-image distances on a skewed cell", low - crit))
+                    g("pbc_exactF_pld") - g("pbg_pld26")))
+        out.append(("PoreBlazer nearest-fractional-image distances on a skewed cell", g("pbc_pld") - g("pbc_exactF_pld")))
         out.append(("PoreBlazer bisection stops at 0.25 Å^2 in r^2 and prints the upper (non-percolating) bracket",
-                    g("pbe_pld") - low))
+                    g("pbe_pld") - g("pbc_pld")))
         out.append(("PoreBlazer differs from the emulation of its routine (cluster labelling) / rounding",
                     r["P_pld"] - g("pbe_pld")))
     elif tool == "M" and q == "lcd" and g("mgg_lcd") is not None:

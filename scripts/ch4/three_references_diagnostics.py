@@ -21,6 +21,8 @@ slanted coordinate of any atom (PoreBlazer shifts the atoms by it, :325-345); fr
   pbg_pld26_*     atomMKS limiting_diameters on the exact F of PoreBlazer's grid (26 neighbours,
                   winding), per axis and max
   pbg_pld6        the same with 6 neighbours (winding), max over axes
+  pbc_pld         2 x the largest r at which PoreBlazer's criterion (below) holds on its F, to
+                  bisection_tol (pbc_exactF_pld: on the exact F)
   pbe_*           emulation of PoreBlazer's limiting_diameter (poreblazer.f90:1131-1229) on its
                   F: bisection over the sorted r^2 values, stop when r_high^2 - r_low^2 < 0.25 Å^2
                   or the bracket stops changing; clusters with 6 neighbours and periodic wrap
@@ -206,20 +208,30 @@ def pb_span(mask):
     _, comp = connected_components(g, directed=False)
     cl = np.where(lab > 0, comp[lab] + 1, 0)
     flat = cl.transpose(2, 1, 0).ravel()  # PoreBlazer loops z, y, x with x fastest
-    ids, first = np.unique(flat, return_index=True)
-    order = [c for _, c in sorted(zip(first, ids)) if c != 0]
     sizes = np.bincount(flat)
     L = mask.shape
+    big = np.flatnonzero(sizes >= min(L))
+    big = big[big != 0]
+    if not len(big):
+        return 0
+    ids, first = np.unique(flat, return_index=True)
+    first_of = dict(zip(ids.tolist(), first.tolist()))
+    order = sorted(big.tolist(), key=lambda c: first_of[c])
+    remap = np.zeros(sizes.size, dtype=np.int64)
+    remap[big] = np.arange(1, len(big) + 1)
+    sel = remap[cl]  # 0 for voxels outside the large clusters
+    where = np.nonzero(sel)
+    lab_big = sel[where]
     covered = []
     for ax in range(3):
-        idx = np.argwhere(cl > 0)
-        pairs_ax = np.unique(np.stack([cl[tuple(idx.T)], idx[:, ax]], 1), axis=0)
-        covered.append(np.bincount(pairs_ax[:, 0], minlength=sizes.size))
+        planes = np.zeros((len(big) + 1, L[ax]), dtype=bool)
+        planes[lab_big, where[ax]] = True
+        covered.append(planes.sum(axis=1))
     for c in order:
-        if sizes[c] >= min(L):
-            span = sum(int(covered[ax][c] == L[ax]) for ax in range(3))
-            if span > 0:
-                return span
+        k = remap[c]
+        span = sum(int(covered[ax][k] == L[ax]) for ax in range(3))
+        if span > 0:
+            return span
     return 0
 
 
@@ -244,6 +256,25 @@ def pb_emulate(F):
         else:
             rhigh = vals[j]  # rhigh = PA1(j+1)
     return 2 * math.sqrt(rhigh), 2 * math.sqrt(max(rlow, 0.0)), 2 * math.sqrt(rmax), ptype, steps
+
+
+def pb_criterion_pld(F, tol):
+    """2 x the largest r at which PoreBlazer's criterion (pb_span > 0 on {F >= r}) holds,
+    bisected to tol in r: the value PoreBlazer's routine would converge to without its
+    0.25 Å^2 stop."""
+    occ = F >= 0
+
+    def spans(r):
+        return pb_span(occ & (F >= r)) > 0
+    lo, hi = 0.0, float(F.max())
+    if not spans(lo):
+        return None
+    if spans(hi):
+        return 2 * hi
+    while hi - lo > tol:
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if spans(mid) else (lo, mid)
+    return 2 * lo
 
 
 def one(fw, mg_shape):
@@ -274,12 +305,18 @@ def one(fw, mg_shape):
     e_hi, e_lo, e_lcd, e_D, e_steps = pb_emulate(Fn)
     row.update(pbe_pld=round(e_hi, 5), pbe_pld_low=round(e_lo, 5), pbe_lcd=round(e_lcd, 5), pbe_D=e_D,
                pbe_steps=e_steps)
+    row["pbc_pld"] = pb_criterion_pld(Fn, tol)
+    row["pbc_exactF_pld"] = row["pbc_pld"] if ortho else pb_criterion_pld(Fe, tol)
     if not ortho:
         x_hi, x_lo, _, x_D, _ = pb_emulate(Fe)
         row.update(pbe_exactF_pld=round(x_hi, 5), pbe_exactF_pld_low=round(x_lo, 5), pbe_exactF_D=x_D)
     del Fe, Fn
 
-    # mofography grid
+    # mofography grid: n = int(L / spacing) + 1 per axis (rust_fun.py:80); checked against the
+    # grid_shape mofography itself recorded, when its run has finished.
+    own = tuple(int(k) for k in (cellpar[:3] / CFG.raw["mofography"]["spacing_A"]).astype(int) + 1)
+    row["mgg_shape_matches_mofography"] = None if not mg_shape else (tuple(mg_shape) == own)
+    mg_shape = own
     if mg_shape:
         axes = [np.arange(k - 1) / (k - 1) for k in mg_shape]
         Fm = field_on_grid(field, axes).astype(np.float32)
