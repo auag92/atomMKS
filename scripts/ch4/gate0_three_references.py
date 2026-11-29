@@ -52,6 +52,11 @@ TOOLS = {"A": "atomMKS", "Z": "Zeo++", "P": "PoreBlazer", "M": "mofography"}
 NOTE = TOL / 3  # a term smaller than this is not named as a cause
 
 
+def rel(p):
+    p = Path(p).resolve()
+    return str(p.relative_to(provenance.WORKSPACE)) if p.is_relative_to(provenance.WORKSPACE) else str(p)
+
+
 def num(x):
     if x in (None, "", "None"):
         return None
@@ -105,12 +110,15 @@ def terms(r, tool, q, a=None):
         out.append(("PoreBlazer output rounding / residual", r["P_lcd"] - g("pbg_lcd_naive")))
     elif tool == "P" and q == "pld" and g("pbe_pld") is not None and g("pbg_pld26") is not None:
         out.append(("PoreBlazer 0.2 Å grid misses the window centre (grid sampling)", g("pbg_pld26") - r["A_pld"]))
-        out.append(("PoreBlazer 6-neighbour clusters and 'occupies every plane' test on its grid",
-                    g("pbc_exactF_pld") - g("pbg_pld26")))
+        out.append(("PoreBlazer 6-neighbour (face) connectivity instead of 26 (diagonal steps blocked)",
+                    g("pbg_pld6") - g("pbg_pld26")))
+        out.append(("PoreBlazer 'a cube in every plane' spanning test instead of a winding path",
+                    g("pbc_exactF_pld") - g("pbg_pld6")))
         out.append(("PoreBlazer nearest-fractional-image distances on a skewed cell", g("pbc_pld") - g("pbc_exactF_pld")))
         out.append(("PoreBlazer bisection stops at 0.25 Å^2 in r^2 and prints the upper (non-percolating) bracket",
                     g("pbe_pld") - g("pbc_pld")))
-        out.append(("PoreBlazer differs from the emulation of its routine (cluster labelling) / rounding",
+        out.append(("PoreBlazer differs from an exact emulation of its routine (candidate: its Hoshen-Kopelman merge rule, "
+                    "percolation.f90 `scenario`, sets parent labels without a find) / 0.01 Å rounding",
                     r["P_pld"] - g("pbe_pld")))
     elif tool == "M" and q == "lcd" and g("mgg_lcd") is not None:
         out.append(("mofography 0.1 Å grid (end points included) misses the cavity centre (grid sampling)",
@@ -273,8 +281,8 @@ def main():
     (OUT / "summary.json").write_text(json.dumps(summary, indent=2, default=str) + "\n")
     prov = provenance.record(
         __file__, CFG, head, state,
-        inputs={k: {"path": str(v.relative_to(provenance.WORKSPACE)), "sha256": provenance.sha256(v)} for k, v in FILES.items()}
-        | ({"diagnostics": {"path": str(DIAG.relative_to(provenance.WORKSPACE)), "sha256": provenance.sha256(DIAG)}}
+        inputs={k: {"path": rel(v), "sha256": provenance.sha256(v)} for k, v in FILES.items()}
+        | ({"diagnostics": {"path": rel(DIAG), "sha256": provenance.sha256(DIAG)}}
            if DIAG.exists() else {}),
         parameters={"tolerance_A": TOL, "cause_threshold_A": NOTE},
         sha256={p: provenance.sha256(provenance.PKG / p) for p in
