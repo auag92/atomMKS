@@ -65,7 +65,7 @@ from atommks.percolation import limiting_diameters  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).parent))
 import provenance  # noqa: E402
-from poreblazer_reference import pb_frame, pb_grid  # noqa: E402
+from poreblazer_reference import as_input, pb_grid  # noqa: E402
 
 CFG = ch4_config.load()
 P1_DIR = provenance.DERIVED / "zeopp_reference_v1" / "p1_cifs"
@@ -287,10 +287,12 @@ def one(fw, mg_shape):
     row = {"framework": fw, "cell": "orthogonal" if ortho else "non-orthogonal"}
 
     # PoreBlazer grid
-    L = cellpar[:3]
+    cp6 = as_input(cellpar)  # what PoreBlazer read from input.dat
+    L = cp6[:3]
     frac = atoms.get_scaled_positions(wrap=True)
     m = (frac * L).min(axis=0)  # smallest slanted coordinate along each axis
-    cs, n, _ = pb_grid(cellpar, CFG.raw["poreblazer"]["cube_size_A"])
+    cs, n, _ = pb_grid(cp6, CFG.raw["poreblazer"]["cube_size_A"])
+    row["pbg_grid_n"] = "x".join(map(str, n))
     axes = [((np.arange(n[i]) + 0.5) * cs + m[i]) / L[i] for i in range(3)]
     Fe = field_on_grid(field, axes)
     Fn = Fe if ortho else naive_field_on_grid(atoms, CFG.radii, axes)

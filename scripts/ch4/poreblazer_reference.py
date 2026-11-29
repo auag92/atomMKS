@@ -79,9 +79,16 @@ def pb_frame(cellpar):
     return np.array([v1, v2, v3])
 
 
+def as_input(cellpar):
+    """The cell parameters exactly as PoreBlazer reads them from input.dat (6 decimals)."""
+    return np.array([float(f"{x:.6f}") for x in cellpar])
+
+
 def pb_grid(cellpar, cube):
     """PoreBlazer's grid (poreblazer.f90:361-365): n_a = int(a / cube), cube corrected to
-    a / n_a, then n_b = int(b / cube), n_c = int(c / cube); b and c are not exactly covered."""
+    a / n_a, then n_b = int(b / cube), n_c = int(c / cube); b and c are not exactly covered.
+    Pass the input.dat values (as_input): when b / cube is an exact integer (a = b cells), the
+    truncation depends on the last bit of b."""
     a, b, c = cellpar[:3]
     na = int(a / cube)
     cs = a / na
@@ -116,7 +123,7 @@ def write_inputs(fw, cif, cube):
         "atoms_hs.dat\n"
         f"{he[0]}, {he[1]}, {he[2]}, {he[3]}\n{PB['nitrogen_sigma_A']}\n{PB['surface_samples_per_atom']}\n"
         f"{cube}\n{PB['psd'][0]}, {PB['psd'][1]}\n{PB['seed']}\n{PB['visualisation']}\n")
-    cs, n, gap = pb_grid(cellpar, cube)
+    cs, n, gap = pb_grid(as_input(cellpar), cube)
     return {"framework": fw, "n_atoms": len(atoms), "elements": " ".join(elements),
             "frame_gram_matches_ase": gram_ok, "pb_cube_eff_A": round(cs, 5), "pb_grid_n": "x".join(map(str, n)),
             "pb_uncovered_b_A": gap[0], "pb_uncovered_c_A": gap[1]}
