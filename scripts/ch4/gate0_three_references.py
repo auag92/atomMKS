@@ -96,6 +96,9 @@ def load():
         r["P_checked_same"] = num(pr.get("checked_same"))
         r["M_lcd"], r["M_pld"] = num(mr.get("mg_lcd")), num(mr.get("mg_pld"))
         r["M_error"] = mr.get("error", "")
+        # No record yet (run still going) is "pending": left out of the denominators and listed.
+        # A record with an error is a failure and counts against mofography.
+        r["M_pending"] = (not mr) or r["M_error"] == "no result in raw/"
         for k, v in gr.items():
             if k not in ("framework", "cell"):
                 r[f"g_{k}"] = num(v)
@@ -194,14 +197,16 @@ def stats(d):
 
 
 def compare(rows, x, y, q, missing_rows):
-    """Agreement of tool y with tool x on q. For diameters, a framework where x has a value and
-    y has none (failed run) counts as a disagreement."""
+    """Agreement of tool y with tool x on q, over the rows given (pending frameworks already
+    removed). A comparison where x has a value and y has none because y failed counts as a
+    disagreement (missing_rows)."""
     pr = pairs_of(rows, q, x, y)
     dis = []
     if q == "channel":
         ok = sum(vx == vy for _, _, vx, vy in pr)
         dis = [(r, a, vx, vy, None) for r, a, vx, vy in pr if vx != vy]
-        res = {"n": len(pr), "within": ok, "share": round(ok / len(pr), 4) if pr else None}
+        n = len(pr) + len(missing_rows)
+        res = {"n": n, "within": ok, "share": round(ok / n, 4) if n else None, "missing": len(missing_rows)}
     else:
         diffs = [vy - vx for _, _, vx, vy in pr]
         ok = sum(abs(dv) <= TOL for dv in diffs)
@@ -215,13 +220,20 @@ def compare(rows, x, y, q, missing_rows):
 def main():
     head, state = provenance.check_tree(OUT, "--allow-dirty" in FLAGS)
     OUT.mkdir(parents=True, exist_ok=True)
-    rows = load()
+    all_rows = load()
+    pending = [r["framework"] for r in all_rows if r["M_pending"]]
     agreement, disagreements = [], []
     for y, q in COMPARISONS:
-        missing = [r for r in rows if q in ("lcd", "pld") and r[f"A_{q}"] is not None and r[f"{y}_{q}"] is None]
+        rows = [r for r in all_rows if not (y == "M" and r["M_pending"])]
+        if q in ("lcd", "pld"):
+            missing = [r for r in rows if r[f"A_{q}"] is not None and r[f"{y}_{q}"] is None]
+        else:  # a failed run has no axis values: three missing comparisons per framework
+            missing = [r for r in rows for _ in AX if y == "M" and r["M_lcd"] is None]
         res, dis = compare(rows, "A", y, q, missing)
+        if y == "M":
+            res["pending"] = len(pending)
         agreement.append({"reference": "atomMKS", "tool": TOOLS[y], "quantity": q, **res})
-        for r in missing:
+        for r in {id(r): r for r in missing}.values():
             disagreements.append({"pair": f"atomMKS vs {TOOLS[y]}", "quantity": q, "framework": r["framework"],
                                   "axis": "", "cell": r["cell"], "atomMKS": r[f"A_{q}"], TOOLS[y]: None, "diff": None,
                                   "cause": f"{TOOLS[y]} gave no value ({r.get('M_error', '')[:80]})", "terms": ""})
@@ -231,7 +243,10 @@ def main():
                                   "axis": a or "", "cell": r["cell"], "atomMKS": vx, "tool": vy,
                                   "diff": None if dv is None else round(dv, 4), "cause": c, "terms": detail})
     for x, y, q in PAIRS:
+        rows = [r for r in all_rows if not ("M" in (x, y) and r["M_pending"])]
         res, dis = compare(rows, x, y, q, [])
+        if "M" in (x, y):
+            res["pending"] = len(pending)
         agreement.append({"reference": TOOLS[x], "tool": TOOLS[y], "quantity": q, **res})
         for r, a, vx, vy, dv in dis:
             parts = []
@@ -254,11 +269,11 @@ def main():
                                   "cause": " | ".join(parts) or "offsets of opposite sign, each below tolerance/3",
                                   "terms": ""})
     # outputs
-    keys = list(dict.fromkeys(k for r in rows for k in r))
+    keys = list(dict.fromkeys(k for r in all_rows for k in r))
     with open(OUT / "merged.csv", "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=keys)
         w.writeheader()
-        w.writerows(rows)
+        w.writerows(all_rows)
     with open(OUT / "agreement.csv", "w", newline="") as fh:
         flat = []
         for a in agreement:
@@ -278,7 +293,9 @@ def main():
     by_cause = defaultdict(Counter)
     for d in disagreements:
         by_cause[f"{d['pair']} / {d['quantity']}"][d["cause"]] += 1
-    summary = {"tolerance_A": TOL, "tolerance_key": "tolerances.reference_tools_diameter_A",
+    summary = {"status": "INTERIM: mofography incomplete" if pending else "complete",
+               "mofography_pending": pending, "n_mofography_pending": len(pending),
+               "tolerance_A": TOL, "tolerance_key": "tolerances.reference_tools_diameter_A",
                "agreement": agreement, "disagreements_by_cause": {k: dict(v) for k, v in by_cause.items()},
                "n_disagreements": len(disagreements)}
     (OUT / "summary.json").write_text(json.dumps(summary, indent=2, default=str) + "\n")
@@ -293,7 +310,7 @@ def main():
     (OUT / "provenance.json").write_text(json.dumps(prov, indent=2, default=str) + "\n")
     for a in agreement:
         print(f"{a['reference']:>10} vs {a['tool']:<10} {a['quantity']:<9} {a['within']}/{a['n']} = {a['share']}")
-    print(f"{len(disagreements)} disagreements; wrote {OUT}")
+    print(f"{len(disagreements)} disagreements; mofography pending: {len(pending)}; wrote {OUT}")
 
 
 if __name__ == "__main__":
