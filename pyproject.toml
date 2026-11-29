@@ -17,6 +17,7 @@ legacy = ["scikit-image<0.25", "edt", "toolz", "numba"]
 
 [dependency-groups]
 analysis = [
+    "openpyxl>=3.1.5",
     "scikit-learn>=1.9.1",
 ]
 dev = ["pytest"]
