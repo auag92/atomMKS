@@ -89,9 +89,90 @@ def read_quiet(path):
     return atoms, sorted({str(w.message) for w in caught})
 
 
+SYMOP_TAGS = ("_space_group_symop_operation_xyz", "_symmetry_equiv_pos_as_xyz")
+
+
+def _symop(text):
+    """'x-y,-y+1/2,z' -> (R, t): fractional rotation and translation. Linear terms in x, y, z and fractions."""
+    R, t = np.zeros((3, 3)), np.zeros(3)
+    for i, comp in enumerate(text.replace("'", "").replace('"', "").replace(" ", "").lower().split(",")):
+        for sign, term in re.findall(r"([+-]?)([^+-]+)", comp):
+            v = -1.0 if sign == "-" else 1.0
+            if term in "xyz":
+                R[i, "xyz".index(term)] += v
+            elif "/" in term:
+                num, den = term.split("/")
+                t[i] += v * float(num) / float(den)
+            else:
+                t[i] += v * float(term)
+    return R, t
+
+
+def read_symops_cif(path, tol=1e-3):
+    """Queue A1c (amendment 1): a CIF read by expanding the symmetry operations it lists, dropping images
+    within `tol` (fractional, periodic) of one already kept: the rule of zeoscreen.structures.read_pcod.
+    Returns None if the file lists no operations (then ASE reads it)."""
+    from ase import Atoms
+    from ase.geometry import cellpar_to_cell
+    lines = [ln.strip() for ln in Path(path).read_text(errors="replace").splitlines()]
+    par = {}
+    for ln in lines:
+        for k in ("_cell_length_a", "_cell_length_b", "_cell_length_c", "_cell_angle_alpha", "_cell_angle_beta",
+                  "_cell_angle_gamma"):
+            if ln.split()[:1] == [k]:
+                par[k] = float(ln.split()[1].split("(")[0])
+    ops, sites, i = [], [], 0
+    while i < len(lines):
+        if lines[i] == "loop_":
+            j, tags = i + 1, []
+            while j < len(lines) and lines[j].startswith("_"):
+                tags.append(lines[j].split()[0])
+                j += 1
+            rows = []
+            while j < len(lines) and lines[j] and not lines[j].startswith(("loop_", "_", "#", "data_")):
+                rows.append(lines[j])
+                j += 1
+            if any(t in SYMOP_TAGS for t in tags):
+                col = next(k for k, t in enumerate(tags) if t in SYMOP_TAGS)
+                for r in rows:
+                    tok = re.findall(r"'[^']*'|\"[^\"]*\"|\S+", r)
+                    ops.append(_symop(tok[col] if len(tags) > 1 else r))
+            if "_atom_site_fract_x" in tags:
+                ix = [tags.index(t) for t in ("_atom_site_fract_x", "_atom_site_fract_y", "_atom_site_fract_z")]
+                isym = tags.index("_atom_site_type_symbol") if "_atom_site_type_symbol" in tags else tags.index("_atom_site_label")
+                for r in rows:
+                    tok = r.split()
+                    sym = re.match(r"[A-Za-z]+", tok[isym]).group(0)
+                    sites.append((sym[0].upper() + sym[1:].lower(), np.array([float(tok[k].split("(")[0]) for k in ix])))
+            i = j
+        else:
+            i += 1
+    if not ops:
+        return None
+    symbols, frac = [], []
+    for el, p0 in sites:
+        kept = []
+        for R, t in ops:
+            q = (R @ p0 + t) % 1.0
+            if not any(np.all(np.abs((q - k + 0.5) % 1.0 - 0.5) < tol) for k in kept):
+                kept.append(q)
+        symbols += [el] * len(kept)
+        frac += kept
+    cell = cellpar_to_cell([par[k] for k in ("_cell_length_a", "_cell_length_b", "_cell_length_c", "_cell_angle_alpha",
+                                             "_cell_angle_beta", "_cell_angle_gamma")])
+    return Atoms(symbols, scaled_positions=np.array(frac), cell=cell, pbc=True)
+
+
 def to_p1(src, dst):
-    """Write the ASE reading of `src` as a P1 CIF and check that re-reading it gives the same crystal."""
-    atoms, msgs = read_quiet(src)
+    """Write the ASE reading of `src` as a P1 CIF and check that re-reading it gives the same crystal.
+    With --inputs (queue A1c, amendment 1) the CIF's own symmetry operations are expanded instead
+    (read_symops_cif); ASE only for files without an operation list."""
+    atoms, msgs = (None, [])
+    if INPUTS is not None:
+        atoms = read_symops_cif(src)
+        msgs = ["read by expanding the CIF's symmetry operations"] if atoms is not None else []
+    if atoms is None:
+        atoms, msgs = read_quiet(src)
     ase.io.write(dst, atoms, format="cif")
     back, _ = read_quiet(dst)
     dfrac = back.get_scaled_positions() - atoms.get_scaled_positions()
