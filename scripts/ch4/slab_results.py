@@ -181,8 +181,7 @@ def main():
         s2.append({"diameter_A": d, "molecule": GAS[d], "slabs_admitting": int(ok.sum()), "slabs": int(len(s)),
                    "share_slabs": round(float(ok.mean()), 4),
                    "frameworks_with_at_least_one": int(s.loc[ok, "framework"].nunique()), "frameworks": n_fw,
-                   "frameworks_all_slabs_admit": int(s.groupby("framework").apply(
-                       lambda g: bool((g["pld_through"].fillna(0) >= d).all()), include_groups=False).sum())})
+                   "frameworks_all_slabs_admit": int(s.assign(ok=ok).groupby("framework")["ok"].all().sum())})
     s2 = pd.DataFrame(s2)
     s2.to_csv(out / "S2_thresholds.csv", index=False)
 
