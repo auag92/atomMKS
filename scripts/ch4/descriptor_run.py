@@ -78,7 +78,7 @@ def work(task):
     out = Path(out)
     t0 = time.perf_counter()
     try:
-        from atommks.descriptors import describe
+        from atommks.descriptors import _clean, describe
 
         atoms, meta = R.read(path, reader)
         checks = R.composition_checks(atoms, meta) if dataset != "slabs" else {"n_atoms": len(atoms)}
@@ -86,7 +86,7 @@ def work(task):
             ref = R.pcod_label_density()[sid]
             checks["density_kg_m3"] = round(R.density(atoms), 4)
             checks["density_rel_diff_label"] = float(f"{R.density(atoms) / ref - 1:.3g}")
-            checks["density_ok"] = abs(R.density(atoms) / ref - 1) < 1e-3
+            checks["density_ok"] = bool(abs(R.density(atoms) / ref - 1) < 1e-3)
         if dataset == "wang":
             c = R.wang_checks().get(sid, {})
             checks["n_atoms_b1b"] = int(c["n_atoms"]) if c.get("n_atoms") else None
@@ -96,7 +96,7 @@ def work(task):
         rec = {"id": sid, "dataset": dataset, "file": str(Path(path).relative_to(provenance.WORKSPACE)),
                "reader": meta, "checks": checks, **d}
         rec["peak_rss_mb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
-        _write_json(out / "json" / f"{sid}.json", rec)
+        _write_json(out / "json" / f"{sid}.json", _clean(rec))
         fail = out / "failures" / f"{sid}.json"
         if fail.exists():
             fail.unlink()
