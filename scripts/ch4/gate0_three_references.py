@@ -4,8 +4,11 @@ its cause, and the pairwise agreement of the three external tools.
 
 Run from code/atomMKS, after zeopp_reference.py (A2), poreblazer_reference.py,
 mofography_reference.py and three_references_diagnostics.py:
-    uv run python scripts/ch4/gate0_three_references.py [OUT_DIR] [--allow-dirty]
-Default OUT_DIR: <workspace>/data/derived/gate0_three_references_v1.
+    uv run python scripts/ch4/gate0_three_references.py [OUT_DIR] [--allow-dirty] [--diagnostics=CSV]
+Default OUT_DIR: <workspace>/data/derived/gate0_three_references_v1; diagnostics.csv is read from
+OUT_DIR unless --diagnostics names it (e.g. to recheck the table into a scratch folder:
+  uv run python scripts/ch4/gate0_three_references.py /tmp/check --allow-dirty \
+      --diagnostics=../../data/derived/gate0_three_references_v1/diagnostics.csv).
 
 Quantities (spec §3): LCD = included-sphere diameter; PLD = max over axes of the per-axis
 free-sphere diameter (PoreBlazer reports only this one number); PLD_i per axis and the channel /
@@ -46,7 +49,7 @@ FILES = {"zeopp": D / "zeopp_reference_v1" / "iza.csv",
 FLAGS = {a.split("=")[0]: (a.split("=", 1)[1] if "=" in a else True) for a in sys.argv[1:] if a.startswith("--")}
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 OUT = Path(ARGS[0]) if ARGS else D / "gate0_three_references_v1"
-DIAG = OUT / "diagnostics.csv"
+DIAG = Path(FLAGS["--diagnostics"]) if "--diagnostics" in FLAGS else OUT / "diagnostics.csv"
 AX = "abc"
 TOOLS = {"A": "atomMKS", "Z": "Zeo++", "P": "PoreBlazer", "M": "mofography"}
 NOTE = TOL / 3  # a term smaller than this is not named as a cause
