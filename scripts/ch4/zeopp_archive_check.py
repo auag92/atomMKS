@@ -15,6 +15,8 @@ data/raw/master_pld_tables/ of archive/.../pore-analytics/archive/master-pld/.
    -res output with Zeo++'s default radii (Si 2.1, O 1.52 in zeo++-0.3/networkinfo.cc). Reruns
    our build with default radii (with and without -ha, on the P1 CIFs and on the original
    symmetric CIFs) to confirm the column layout and whether this build reproduces those runs.
+3. Zeo++ with the config radii on the original symmetric CIFs against the P1 CIFs of the table:
+   does the input form (Zeo++'s or ASE's symmetry expansion, atom order) change Zeo++'s answer?
 """
 
 import csv
@@ -166,7 +168,31 @@ def main():
         w = csv.DictWriter(fh, fieldnames=list(rerun_rows[0]))
         w.writeheader()
         w.writerows(rerun_rows)
-    summary = {"master_pld_PLD_list_zeo_hal": summary1, "iza_zeopp_poredata_default_radii": summary2}
+    # 3. input sensitivity: Zeo++ with the config radii on the original symmetric CIFs (Zeo++'s own
+    #    symmetry expansion) against the P1 files used in the table (ASE's expansion)
+    sens_rows = []
+    for fw, f in sorted(fresh.items()):
+        got = run_zeopp(IZA_DIR / f"{fw}.cif", REF / "radii.rad", True)
+        p1 = [num(f[k]) for k in ("zeopp_di", "zeopp_df", "zeopp_dif", "zeopp_df_a", "zeopp_df_b", "zeopp_df_c",
+                                  "zeopp_dif_a", "zeopp_dif_b", "zeopp_dif_c")]
+        if got is None or None in p1:
+            sens_rows.append({"framework": fw, "failed": True})
+            continue
+        sens_rows.append({"framework": fw, "failed": False,
+                          "max_abs_diff_di_dfabc": round(max(abs(got[i] - p1[i]) for i in (0, 3, 4, 5)), 5),
+                          "max_abs_diff_all9": round(max(abs(x - y) for x, y in zip(got, p1)), 5),
+                          **{f"original_{k}": got[i] for i, k in ((0, "di"), (3, "df_a"), (4, "df_b"), (5, "df_c"))}})
+    with open(OUT / "input_sensitivity.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(dict.fromkeys(k for r in sens_rows for k in r)))
+        w.writeheader()
+        w.writerows(sens_rows)
+    dd = np.array([r["max_abs_diff_di_dfabc"] for r in sens_rows if not r["failed"]])
+    summary3 = {"compared": len(dd), "failed": [r["framework"] for r in sens_rows if r["failed"]],
+                **{f"di_and_df_abc_within_{t}": int((dd <= t).sum()) for t in (1e-4, 1e-3, 0.01, 0.05)},
+                "largest": sorted(({"framework": r["framework"], "max_abs_diff_di_dfabc": r["max_abs_diff_di_dfabc"]}
+                                   for r in sens_rows if not r["failed"]), key=lambda r: -r["max_abs_diff_di_dfabc"])[:10]}
+    summary = {"master_pld_PLD_list_zeo_hal": summary1, "iza_zeopp_poredata_default_radii": summary2,
+               "zeopp_original_vs_p1_cif_config_radii": summary3}
     (OUT / "summary.json").write_text(to_json(summary))
     prov = provenance.record(
         __file__, CFG, head, state,
