@@ -46,6 +46,24 @@ class Ch4Config:
         return float(self.raw["geometry"]["bisection_tol_r_A"])
 
     @property
+    def min_vacuum(self):
+        """Slab free vacuum below which prepare_slab pads c along the normal (Å)."""
+        return float(self.raw["slab"]["min_vacuum_A"])
+
+    @property
+    def orthogonal_angle_tol(self):
+        """A cell is orthogonal when every angle is within this of 90 degrees."""
+        return float(self.raw["cells"]["orthogonal_angle_tol_deg"])
+
+    @property
+    def audit_angle_tol(self):
+        return float(self.raw["cells"]["audit_angle_tol_deg"])
+
+    @property
+    def zeopp_high_accuracy(self):
+        return str(self.raw["zeopp"]["high_accuracy"])
+
+    @property
     def tol(self):
         return dict(self.raw["tolerances"])
 

@@ -17,6 +17,24 @@ h_validation_A = 0.05       # grid spacing for the Zeo++ validation table
 h_convergence_A = [0.2, 0.1, 0.05]   # T7
 bisection_tol_r_A = 0.005   # bisection resolution on the sphere radius (diameter resolution 0.01 Å)
 
+[slab]
+# Spec §4.3. prepare_slab lengthens c along the slab normal until the free vacuum (gap between
+# the outermost sphere surfaces, using radii_A) is at least this.
+min_vacuum_A = 15.0
+
+[cells]
+# A cell counts as orthogonal when all three angles are within this of 90°. 0.001° matches the
+# IZA CIFs' printed precision (T10 uses the same split: 136 orthogonal, 95 not). The slab vacuum
+# report also gives counts at audit_angle_tol_deg, the threshold of the 2026-11-28 review audit
+# (scratch/review_2026-11-28_checks/slab_cell_audit.py), to check its numbers.
+orthogonal_angle_tol_deg = 0.001
+audit_angle_tol_deg = 0.5
+
+[zeopp]
+# Zeo++ settings for the reference table (spec §6.2): network -ha <setting> -r <radii file> -resex.
+# The radii file is written from geometry.radii_A. "DEF" is what a bare -ha selects.
+high_accuracy = "DEF"
+
 [reference]
 # Which numbers T8 (and A2's comparison with published values) treats as the answer.
 #   "geometry_1.35" : the IZA page values minus iza_offset_A. On the six frameworks below this
@@ -43,6 +61,9 @@ AFI = [8.30, 2.22, 2.22, 7.42]
 [tolerances]
 # Pass conditions, in Å unless noted. Spec: notes/ch4_atommks_rebuild_spec.md §5 and §6.2.
 T2_T3_known_crystal_A = 0.2     # T2 within 0.2; T3 within 2h of T2
+T4_slab_known_crystal_A = 0.2   # T4: pld_through (and lcd_slab) of the simple-cubic slab within this of the bulk value
+T4_thickness_h = 1.0            # T4: thickness within this many h of 2a
+T4_cells_agree_h = 2.0          # T4: plain and tilted-c cells agree within this many h
 T7_last_step_A = 0.1            # T7: last successive difference below this (condition under review)
 T8_published_A = 0.2            # T8: every value within this of the reference, at h_production
 zeopp_diameter_A = 0.15         # A2: |atomMKS - Zeo++| for a diameter to count as agreeing
