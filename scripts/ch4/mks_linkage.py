@@ -16,7 +16,7 @@ The same pins as a5_linkage.py (its environment, so E-transport's numbers reprod
     uv run scripts/ch4/mks_linkage.py all                      # E3: reproduce, fit (main + §9), control2, summarise
     uv run scripts/ch4/mks_linkage.py ads [--targets=...]      # E4: the three adsorption targets (§10)
     uv run scripts/ch4/mks_linkage.py {reproduce,regress,sensitivity,control2,summarise} [--out=DIR]
-Options: --procs=N (default 3, at most 4); --out=DIR; --variants=k5,h02,... (sensitivity subset, debugging);
+Options: --procs=N (default 3, at most 6); --out=DIR; --variants=k5,h02,... (sensitivity subset, debugging);
 --a5-ref=DIR (the a5_linkage.py run the reproduction check compares with; default its folder of record).
 Debugging only (output must be outside data/derived/):
     --shuffle-label=SEED   permute the label before anything else (no real result is computed)
@@ -1133,7 +1133,7 @@ def main(argv):
     out = Path(opts.get("out", DEFAULT_OUT)).resolve()
     if (shuffle is not None or quick) and out.is_relative_to(DERIVED.resolve()):
         sys.exit("--shuffle-label and --quick write only outside data/derived/")
-    procs = max(1, min(int(opts.get("procs", 3)), 4))
+    procs = max(1, min(int(opts.get("procs", 3)), 6))  # at most 6: Apaar, 6 Dec 2026 (E3 on 6 processes)
     head, state = provenance.check_tree(out, allow_dirty=shuffle is not None or quick)
     out.mkdir(parents=True, exist_ok=True)
     logf = open(out / "run.log", "a")
