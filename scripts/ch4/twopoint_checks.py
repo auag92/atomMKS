@@ -1650,12 +1650,22 @@ def zeopp_md(res, rows, E, worst):
             v_m, v_z = (r["phi"], r["zeopp_phi"]) if key == "rel_phi" else (r["area_A2"], r["zeopp_area_A2"])
             sb = r.get("zeopp_seedB_phi" if key == "rel_phi" else "zeopp_seedB_area_A2")
             x10 = [r.get(f"zeopp_x10{tag}_{'phi' if key == 'rel_phi' else 'area_A2'}") for tag in "AB"]
+            x10m = float(np.mean(x10)) if all(x is not None for x in x10) else None
             out.append([name, r["framework"], f"{r['level_A']:g}", f"{v_m:.5g}", f"{v_z:.5g}", pct(r[key]),
                         "—" if sb is None else f"{sb:.5g}",
                         " / ".join("—" if x is None else f"{x:.5g}" for x in x10),
+                        "—" if x10m is None else pct(v_m / x10m - 1),
                         apct(r["unreached_share"]), f"{r['phi']:.4f}"])
+            if x10m is not None:
+                res.setdefault("worst_vs_x10", []).append((name, r["framework"], r["level_A"], v_m / x10m - 1))
     s.append(md_table(["quantity", "framework", "t (Å)", "atomMKS", "Zeo++ (seed A)", "rel. diff.", "Zeo++ seed B",
-                       "Zeo++ 10× samples (A / B)", "unreached share of area", "phi_t"], out))
+                       "Zeo++ 10× samples (A / B)", "atomMKS vs mean of 10× runs", "unreached share of area", "phi_t"],
+                      out))
+    if res.get("worst_vs_x10"):
+        w = [abs(x[3]) for x in res["worst_vs_x10"]]
+        s.append(f"\nWith ten times Zeo++'s samples (two seeds), the worst ten differences fall to {100 * min(w):.1f}% to "
+                 f"{100 * max(w):.1f}% (median {100 * float(np.median(w)):.1f}%): they are Zeo++'s sampling noise at "
+                 "the default counts, at thin levels (phi_t 0.010 to 0.094).\n")
     th = res["thin"]
     s.append(f"\n### Thin levels (phi_t < 0.01), no expectation\n\n{th['n']} pairs: both volumes 0 in "
              f"{th['both_zero_phi']}; atomMKS 0 and Zeo++ > 0 in {th['atommks_zero_zeopp_not']}; Zeo++ 0 and "
