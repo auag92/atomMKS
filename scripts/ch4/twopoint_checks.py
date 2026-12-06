@@ -1488,7 +1488,8 @@ def tables_zeopp():
                         "median_abs_rel_area_without_unreached": by_level["rel_area_without_unreached"]["all"].get(
                             "median_abs")}
     # Zeo++'s own spread (second seed, same counts) on the pairs where both seeds exist
-    S = [r for r in E if "zeopp_seedB_phi" in r]
+    sq13 = set(invariance_frameworks()[0])  # the 20 frameworks chosen beforehand (not the worst five, chosen by size)
+    S = [r for r in E if "zeopp_seedB_phi" in r and r["framework"] in sq13]
     if S:
         sp = [abs(r["zeopp_seedB_phi"] / r["zeopp_phi"] - 1) for r in S if r["zeopp_phi"] > 0]
         sa = [abs(r["zeopp_seedB_area_A2"] / r["zeopp_area_A2"] - 1) for r in S if r["zeopp_area_A2"] > 0]
@@ -1679,8 +1680,8 @@ def zeopp_md(res, rows, E, worst):
              f"δ below (area set to 0 by §5.3): {th['empty_level_with_shell_weight']} of {len(rows)} pairs.\n")
     if "seed_spread" in res:
         sp = res["seed_spread"]
-        s.append(f"\n### Zeo++'s own spread: a second seed (same sample counts), {len(sp['frameworks'])} frameworks, "
-                 f"{sp['n_pairs']} pairs with phi_t ≥ 0.01\n\n")
+        s.append(f"\n### Zeo++'s own spread: a second seed (same sample counts), the {len(sp['frameworks'])} SQ-13 "
+                 f"frameworks chosen beforehand, {sp['n_pairs']} pairs with phi_t ≥ 0.01\n\n")
         s.append(md_table(["", "median", "95%", "max"], [
             ["Zeo++ seed A against seed B, volume", apct(sp["phi"].get("median"), 3), apct(sp["phi"].get("p95"), 3),
              apct(sp["phi"].get("max"), 3)],
@@ -1691,7 +1692,9 @@ def zeopp_md(res, rows, E, worst):
             ["atomMKS against Zeo++ seed A, area", apct(sp["ours_area"].get("median"), 3),
              apct(sp["ours_area"].get("p95"), 3), apct(sp["ours_area"].get("max"), 3)]]))
         s.append(f"\nFrameworks: {', '.join(sp['frameworks'])}. Zeo++'s seed is a compile-time constant; seed B is "
-                 f"a copy built with randSeed = {SEED_B} (`zeopp/seed_build_{SEED_B}.json`).\n")
+                 f"a copy built with randSeed = {SEED_B} (`zeopp/seed_build_{SEED_B}.json`). The worst five of each "
+                 "quantity were also run with seed B and with 10× samples (their table above); they are left out here "
+                 "because they were selected by the size of their difference.\n")
     s.append("\n### Accessible parts (no expectation)\n\n`descriptors.accessible_fraction` against AV, and "
              "`accessible_surface_area` against ASA (distributions above). Every framework-level where the tools "
              "disagree on whether the level is accessible at all (atomMKS: a winding component of [F ≥ t]; Zeo++: "
