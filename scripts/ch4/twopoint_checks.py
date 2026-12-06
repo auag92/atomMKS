@@ -739,7 +739,7 @@ def stage_invariance_run():
 COST_FWS = ("AFG", "CDO", "EPI", "ITH", "IWR", "MEL", "MVY", "NES", "OFF", "SFE", "TOL", "VFI")  # SQ-11 timing12
 COST_H = (0.2, 0.1)
 COST_REPS = 2
-SCALING_FWS, SCALING_H = ("LTA", "MFI", "CHA"), (0.3, 0.25, 0.2, 0.15, 0.12, 0.1)
+SCALING_FWS, SCALING_H = ("LTA", "MFI", "CHA"), (0.3, 0.25, 0.2, 0.15, 0.12, 0.1, 0.07)
 # PoreBlazer v4's surface area (poreblazer.f90:247, 261, 815): points on spheres of radius
 # 1.122 x (sigma_atom + sigma_N2) / 2 around each atom (coeff_surface = 1.122 hard-coded), sigma_atom = 2.70 Å
 # (2 x 1.35, the benchmark's atoms_hs.dat), sigma_N2 = 3.314 Å: the probe-centre surface at this level t.
@@ -884,7 +884,7 @@ def stage_cost_run():
     if not pc.exists():
         res = []
         atoms = read_quiet(P1_DIR / "MVY.cif")
-        for h in (0.5, 0.4, 0.33):
+        for h in (0.5, 0.4, 0.33, 0.25):
             F, grid = distance_field(atoms, h, radii=CFG.radii, r_cut=CFG.r_cut, workers=1)
             m = level_mask(F, 0.0)
             t0 = time.perf_counter()
