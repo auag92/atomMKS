@@ -1018,8 +1018,9 @@ def tables_cost():
         side.append(row)
     write_csv(d / "beside_poreblazer.csv", side)
     res["beside_poreblazer"] = side
+    md = cost_md(res, rows, side, pc)  # adds the pair-count extrapolation to res
     atomic_write_text(d / "summary.json", to_json(res))
-    return res, cost_md(res, rows, side, pc)
+    return res, md
 
 
 def cost_md(res, rows, side, pc):
