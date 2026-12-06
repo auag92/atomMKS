@@ -1275,6 +1275,9 @@ def tables_zeopp():
             row["rel_area"] = a["area_A2"] / za - 1 if za > 0 else float("nan")
             row["rel_acc_phi"] = a["acc_phi"] / z["av"] - 1 if z["av"] > 0 else float("nan")
             row["rel_acc_area"] = a["acc_area_A2"] / z["asa"] - 1 if z["asa"] > 0 else float("nan")
+            both = bool(a["acc_phi"] > 0) and (z["vol_channels"] or 0) > 0
+            row["rel_acc_phi_both"] = row["rel_acc_phi"] if both else float("nan")
+            row["rel_acc_area_both"] = row["rel_acc_area"] if both else float("nan")
             row["rel_slope_vs_area"] = (a["slope_area_A2"] / a["area_A2"] - 1
                                         if a["slope_area_A2"] is not None and a["area_A2"] > 0 else float("nan"))
             # Zeo++'s volume fraction is a binomial estimate from Z_NVOL points: its standard error, and the
@@ -1298,8 +1301,8 @@ def tables_zeopp():
     E = [r for r in rows if r["expectation_set"]]
     T_ = [r for r in rows if not r["expectation_set"]]
     by_level = {}
-    for key in ("rel_phi", "rel_area", "rel_acc_phi", "rel_acc_area", "rel_slope_vs_area", "unreached_share",
-                "rel_area_without_unreached"):
+    for key in ("rel_phi", "rel_area", "rel_acc_phi", "rel_acc_area", "rel_acc_phi_both", "rel_acc_area_both",
+                "rel_slope_vs_area", "unreached_share", "rel_area_without_unreached"):
         by_level[key] = {"all": dist([r[key] for r in E])} | {
             f"{t:g}": dist([r[key] for r in E if r["level_A"] == t]) for t in Z_LEVELS}
     res["distributions_phi_ge_0.01"] = by_level
@@ -1329,12 +1332,27 @@ def tables_zeopp():
     # accessibility verdicts
     dis = [r for r in rows if bool(r["atommks_winds"]) != bool((r["zeopp_channels"] or 0) > 0)]
     dis_av = [r for r in rows if bool(r["atommks_winds"]) != bool(r["zeopp_acc_phi"] > 0)]
+    # how far each such level is from the window that decides it: Zeo++'s largest free sphere (A2's -resex Df) and
+    # atomMKS's refined and grid-only PLD (iza_descriptors_v1, h = 0.1), as radii
+    a2 = {r["framework"]: r for r in csv.DictReader(open(provenance.DERIVED / "zeopp_reference_v1" / "iza.csv"))}
+    desc = {r["id"]: r for r in csv.DictReader(open(IZA_SUMMARY))}
+
+    def half_max(r, pre):
+        v = [float(r[f"{pre}_{a}"]) for a in "abc" if r[f"{pre}_{a}"] not in ("", "None", "nan")]
+        return max(v) / 2 if v else float("nan")
+    for r in dis:
+        r["zeopp_Df_half_A"] = float(a2[r["framework"]]["zeopp_df"]) / 2
+        r["margin_A"] = r["zeopp_Df_half_A"] - r["level_A"]
+        r["atommks_pld_half_A"] = half_max(desc[r["framework"]], "pld")
+        r["atommks_pld_grid_half_A"] = half_max(desc[r["framework"]], "pld_grid")
     res["accessibility_disagreements"] = [(r["framework"], r["level_A"], r["acc_phi"], r["zeopp_channels"],
-                                           r["zeopp_acc_phi"]) for r in dis]
+                                           r["zeopp_acc_phi"], r["zeopp_Df_half_A"], r["atommks_pld_half_A"],
+                                           r["atommks_pld_grid_half_A"]) for r in dis]
     res["accessibility_disagreements_by_AV"] = len(dis_av)
     write_csv(d / "accessibility_disagreements.csv", [
         {k: r[k] for k in ("framework", "level_A", "phi", "zeopp_phi", "acc_phi", "zeopp_acc_phi", "acc_area_A2",
-                           "zeopp_acc_area_A2", "zeopp_channels", "zeopp_pockets")} for r in dis])
+                           "zeopp_acc_area_A2", "zeopp_channels", "zeopp_pockets", "zeopp_Df_half_A", "margin_A",
+                           "atommks_pld_half_A", "atommks_pld_grid_half_A")} for r in dis])
     # known property of §5.3: unreached shell weight
     res["unreached"] = {"spearman_abs_rel_area_vs_unreached_share": spearman([abs(r["rel_area"]) for r in E],
                                                                              [r["unreached_share"] for r in E]),
@@ -1386,6 +1404,8 @@ def zeopp_md(res, rows, E, worst):
     out = []
     names = {"rel_phi": "volume", "rel_area": "area", "rel_acc_phi": "accessible volume (no expectation)",
              "rel_acc_area": "accessible area (no expectation)",
+             "rel_acc_phi_both": "accessible volume, both tools find a channel",
+             "rel_acc_area_both": "accessible area, both tools find a channel",
              "rel_area_without_unreached": "area minus unreached shell weight (diagnostic)"}
     for key, name in names.items():
         for lev, D in res["distributions_phi_ge_0.01"][key].items():
@@ -1437,9 +1457,21 @@ def zeopp_md(res, rows, E, worst):
              f"Number_of_channels > 0 in the -vol output): {len(res['accessibility_disagreements'])} of {len(rows)} "
              f"(by AV > 0 instead: {res['accessibility_disagreements_by_AV']}).\n\n")
     if res["accessibility_disagreements"]:
-        s.append(md_table(["framework", "t (Å)", "atomMKS accessible fraction", "Zeo++ channels", "Zeo++ AV fraction"],
-                          [[a, f"{b:g}", f"{c:.5f}", f"{d:g}", f"{e:.5f}"] for a, b, c, d, e in
-                           res["accessibility_disagreements"]]))
+        s.append(md_table(["framework", "t (Å)", "atomMKS accessible fraction", "Zeo++ channels", "Zeo++ AV fraction",
+                           "Zeo++ Df/2 (Å)", "Df/2 − t (Å)", "atomMKS PLD/2, refined (Å)", "atomMKS PLD/2, grid only (Å)"],
+                          [[a, f"{b:g}", f"{c:.5f}", f"{d:g}", f"{e:.5f}", f"{f:.4f}", f"{f - b:+.4f}", f"{g:.4f}",
+                            f"{k:.4f}"] for a, b, c, d, e, f, g, k in res["accessibility_disagreements"]]))
+        D_ = res["accessibility_disagreements"]
+        m = [f - b for _, b, _, _, _, f, _, _ in D_]
+        same_ref = all(abs(g - f) < 1e-3 for _, _, _, _, _, f, g, _ in D_)
+        grid_low = all(k < b for _, b, _, _, _, _, _, k in D_)
+        s.append(f"\nMargin Df/2 − t: {min(m):+.4f} to {max(m):+.4f} Å. atomMKS's refined PLD/2 equals Zeo++'s Df/2 "
+                 f"(within 0.001 Å) on {'every one' if same_ref else 'not every one'}; the grid-only PLD/2 lies "
+                 f"below t on {'every one' if grid_low else 'not every one'}. "
+                 + ("So each is a window open by a few hundredths of an Å that the voxel mask [F ≥ t] at h = 0.1 Å "
+                    "closes (the grid's known low bias at windows, A2): the near-threshold case of the work order "
+                    "§9, not an error of the area or volume estimate; the refined PLD of `describe()` has it right.\n"
+                    if (same_ref and grid_low and max(m) < 0.06) else "Read the rows above case by case.\n"))
     sl = res["distributions_phi_ge_0.01"]["rel_slope_vs_area"]
     s.append("\n### For the record: surface area from the slope of S2 against the direct measure (no expectation)\n\n"
              "`surface_area_from_slope(autocorrelation([F ≥ t]))` (cubic fit to 1 Å) / `surface_area(F, t)` − 1. "
