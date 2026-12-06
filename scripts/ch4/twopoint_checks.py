@@ -17,6 +17,7 @@ Run from code/atomMKS (or a clean worktree of it), detached from the editor, one
 Stages that compute (resumable: a part whose file exists is skipped):
     convergence-run [--h=0.1]   zeopp-run   seed-run   invariance-run [--h=0.2]   cost-run
     build-zeopp-seed --seed=S   (a copy of Zeo++ 0.3 that differs only in its random seed; see below)
+    area-reference              (table 1 diagnostic: dimer closed form, exact-geometry Monte Carlo)
 Stages that read the parts and write the tables (no computation of features):
     tables     (convergence, zeopp, invariance, cost tables and README.md)
 Default OUT: <workspace>/data/derived/twopoint_validation_v1 (needs a clean atomMKS tree).
@@ -539,6 +540,90 @@ def stage_build_zeopp_seed():
     log(f"build-zeopp-seed {seed}: {rec}")
     if not all(same.values()) or diff.strip().count("\n") > 0 or "voronoicell.h" not in diff:
         sys.exit("seed variant check failed: see the json")
+
+
+MC_PER_ATOM, MC_VOL, MC_SEED = 50000, 1_000_000, 20261208
+DIMER_D = (1.6, 2.2, 2.6)  # Å; 1.6 is the Si-O bond
+DIMER_T = (0.0, 1.0, 2.0)
+DIMER_H = (0.2, 0.1, 0.05)
+
+
+def stage_area_reference():
+    """Diagnostic for table 1 (added after its first run showed the area at t = 0 below Zeo++ on almost every
+    framework). Two references that do not use the shell estimate:
+      (a) closed form: two equal spheres R = 1.35 Å at distance d in a 12 Å cubic cell, generic orientation;
+          the surface F = t is the union of two spheres of radius R + t, area 4 pi (R + t)(R + t + d / 2)
+          (d < 2 (R + t)); against surface_area(F, t) x V at h = 0.2, 0.1, 0.05;
+      (b) exact-geometry Monte Carlo on the 20 SQ-13 frameworks at the four levels: area = sum over atoms of
+          4 pi (r_i + t)^2 x the share of MC_PER_ATOM uniform points on that sphere with F(p) >= t (F evaluated off
+          the grid by geometry.PeriodicField, i.e. in no other inflated atom); volume = share of MC_VOL uniform
+          points in the cell with F(p) >= t. Seeded. Nothing here changes a definition."""
+    from ase import Atoms
+    from atommks.geometry import PeriodicField
+    head, state = head_and_state()
+    d = OUT / "area_reference"
+    d.mkdir(parents=True, exist_ok=True)
+    R = CFG.radii["Si"]
+    rng = np.random.default_rng(MC_SEED)
+    dimer = []
+    if not (d / "dimer.json").exists():
+        axis = rng.normal(size=3)
+        axis /= np.linalg.norm(axis)
+        centre = np.array([6.03, 5.97, 6.11])
+        for dd in DIMER_D:
+            atoms = Atoms("Si2", positions=[centre - axis * dd / 2, centre + axis * dd / 2], cell=np.eye(3) * 12.0,
+                          pbc=True)
+            for h in DIMER_H:
+                F, grid = distance_field(atoms, h, radii=CFG.radii, r_cut=CFG.r_cut, workers=1)
+                V = float(abs(np.linalg.det(np.asarray(grid.cell, float))))
+                for t in DIMER_T:
+                    exact = 4 * np.pi * (R + t) * (R + t + dd / 2)
+                    single = 4 * np.pi * (R + t) ** 2  # one isolated sphere, for the curvature term
+                    got = surface_area(F, t, TP.delta) * V
+                    dimer.append({"d_A": dd, "h_A": h, "t_A": t, "exact_A2": exact, "atommks_A2": got,
+                                  "rel": got / exact - 1, "sphere_curvature_term": TP.delta ** 2 / (6 * (R + t) ** 2),
+                                  "crease_angle_deg": float(np.degrees(2 * np.arccos(min(1.0, dd / (2 * (R + t)))))),
+                                  "single_sphere_A2": single})
+                    log(f"  dimer d={dd} h={h} t={t}: atomMKS {got:.4f} exact {exact:.4f} ({100 * (got / exact - 1):+.3f}%)")
+        atomic_write_text(d / "dimer.json", to_json({"rows": dimer, **provenance_block(head, state)}))
+    fws, _ = invariance_frameworks()
+    if ONLY:
+        fws = [f for f in fws if f in ONLY]
+    for fw in fws:
+        part = d / "mc" / f"{fw}.json"
+        if part.exists():
+            continue
+        atoms = read_quiet(P1_DIR / f"{fw}.cif")
+        field = PeriodicField(atoms, CFG.radii, CFG.r_cut, 1)
+        r_atoms = np.array([CFG.radii[s] for s in atoms.get_chemical_symbols()])
+        cell = np.asarray(atoms.cell[:], dtype=np.float64)
+        V = float(abs(np.linalg.det(cell)))
+        pos = atoms.get_positions()
+        g = np.random.default_rng([MC_SEED, zeopp_frameworks().index(fw)])
+        rec = {"framework": fw, "n_atoms": len(atoms), "V_A3": V, "per_atom": MC_PER_ATOM, "vol_points": MC_VOL,
+               "levels": {}}
+        t0 = time.perf_counter()
+        frac = g.random((MC_VOL, 3))
+        Fv = field.at(frac @ cell)
+        dirs = g.normal(size=(MC_PER_ATOM, 3))
+        dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
+        for t in Z_LEVELS:
+            area, var = 0.0, 0.0
+            for i in range(len(atoms)):
+                rad = r_atoms[i] + t
+                pts = pos[i] + dirs * rad
+                p = float(np.mean(field.at(pts) >= t - 1e-9))
+                area += 4 * np.pi * rad ** 2 * p
+                var += (4 * np.pi * rad ** 2) ** 2 * p * (1 - p) / MC_PER_ATOM
+            pv = float(np.mean(Fv >= t))
+            rec["levels"][f"{t:g}"] = {"area_A2": area, "area_se_A2": float(np.sqrt(var)), "phi": pv,
+                                       "phi_se": float(np.sqrt(pv * (1 - pv) / MC_VOL))}
+        rec["seconds"] = time.perf_counter() - t0
+        atomic_write_text(part, to_json(rec))
+        log(f"  MC {fw}: {len(atoms)} atoms, {rec['seconds']:.0f} s")
+    atomic_write_text(d / "run.json", to_json(provenance_block(head, state, mc_seed=MC_SEED, per_atom=MC_PER_ATOM,
+                                                              vol_points=MC_VOL)))
+    log("area-reference done")
 
 
 # --- table 2: invariance (§6.3.2) --------------------------------------------------------------------------
@@ -1377,8 +1462,83 @@ def tables_zeopp():
     res["seconds_median"] = {"atommks": float(np.median([p["seconds"]["atommks"] for p in parts.values()])),
                              "zeopp": float(np.median([p["seconds"]["zeopp"] for p in parts.values()]))}
     res["resampled_pairs"] = sum(bool(r["zeopp_resampled"]) for r in rows)
+    ares, a_md = tables_area_reference(rows)
+    res["area_reference"] = ares
     atomic_write_text(d / "summary.json", to_json(res))
-    return res, zeopp_md(res, rows, E, worst)
+    return res, zeopp_md(res, rows, E, worst) + a_md
+
+
+def tables_area_reference(rows):
+    """Table 1, diagnostic: atomMKS and Zeo++ against the dimer closed form and the exact-geometry Monte Carlo."""
+    d = OUT / "area_reference"
+    res, s = {}, []
+    if (d / "dimer.json").exists():
+        dim = json.loads((d / "dimer.json").read_text())["rows"]
+        res["dimer"] = dim
+        s.append("\n### Diagnostic: where the area at t = 0 comes from (closed form, and an exact-geometry Monte Carlo)\n\n"
+                 "Added after the first pass of this table showed atomMKS's area at t = 0 below Zeo++'s on almost every "
+                 "framework. No definition was changed; these only explain the difference.\n\n"
+                 "**(a) Closed form: two overlapping spheres** (R = 1.35 Å, centres d apart, generic orientation, 12 Å "
+                 "cell). The surface F = t is two spheres of radius R + t meeting at a sharp concave crease; its area is "
+                 "4π(R + t)(R + t + d/2). A single sphere would read high by δ²/(6(R + t)²) (§4).\n\n")
+        out = [[f"{r['d_A']:g}", f"{r['t_A']:g}", f"{r['crease_angle_deg']:.0f}°", f"{r['h_A']:g}",
+                f"{r['exact_A2']:.3f}", f"{r['atommks_A2']:.3f}", pct(r["rel"], 3), pct(r["sphere_curvature_term"], 3)]
+               for r in sorted(dim, key=lambda r: (r["t_A"], r["d_A"], -r["h_A"]))]
+        s.append(md_table(["d (Å)", "t (Å)", "opening angle of the crease", "h (Å)", "exact (Å²)", "atomMKS (Å²)",
+                           "rel. diff.", "single-sphere curvature term"], out))
+    mc = load_json_dir(d / "mc")
+    if mc:
+        by = {(r["framework"], r["level_A"]): r for r in rows}
+        tab, stats = [], {}
+        for fw, m in sorted(mc.items()):
+            for t in Z_LEVELS:
+                ref = m["levels"][f"{t:g}"]
+                r = by.get((fw, t))
+                if r is None or ref["phi"] < THIN:
+                    continue
+                e = {"framework": fw, "level_A": t, "mc_phi": ref["phi"], "mc_phi_se": ref["phi_se"],
+                     "mc_area_A2": ref["area_A2"], "mc_area_se_A2": ref["area_se_A2"],
+                     "atommks_vs_mc_phi": r["phi"] / ref["phi"] - 1,
+                     "atommks_vs_mc_area": r["area_A2"] / ref["area_A2"] - 1,
+                     "zeopp_vs_mc_phi": r["zeopp_phi"] / ref["phi"] - 1,
+                     "zeopp_vs_mc_area": r["zeopp_area_A2"] / ref["area_A2"] - 1}
+                if "zeopp_seedB_phi" in r:
+                    e["zeopp_seedB_vs_mc_phi"] = r["zeopp_seedB_phi"] / ref["phi"] - 1
+                    e["zeopp_seedB_vs_mc_area"] = r["zeopp_seedB_area_A2"] / ref["area_A2"] - 1
+                tab.append(e)
+        write_csv(d / "mc_comparison.csv", tab)
+        for t in ("all",) + tuple(f"{x:g}" for x in Z_LEVELS):
+            T_ = [e for e in tab if t == "all" or f"{e['level_A']:g}" == t]
+            stats[t] = {k: dist([e[k] for e in T_]) for k in ("atommks_vs_mc_phi", "atommks_vs_mc_area",
+                                                               "zeopp_vs_mc_phi", "zeopp_vs_mc_area")}
+        res["mc"] = stats
+        res["mc_area_se_rel_max"] = max(m["levels"][f"{t:g}"]["area_se_A2"] / m["levels"][f"{t:g}"]["area_A2"]
+                                        for m in mc.values() for t in Z_LEVELS if m["levels"][f"{t:g}"]["area_A2"] > 0)
+        s.append(f"\n**(b) Exact-geometry Monte Carlo** on the {len(mc)} SQ-13 frameworks: area = Σ 4π(r_i + t)² × the "
+                 f"share of {MC_PER_ATOM:,} uniform points on that sphere with F ≥ t (F evaluated off the grid by "
+                 f"`geometry.PeriodicField`); volume = share of {MC_VOL:,} uniform points with F ≥ t. Seed {MC_SEED}. "
+                 f"Its standard error is at most {apct(res['mc_area_se_rel_max'], 3)} of the area (and "
+                 "sqrt(p(1 − p)/N) for the volume), far below Zeo++'s. Pairs with phi_t ≥ 0.01.\n\n")
+        out = []
+        for t, st in stats.items():
+            if not st["atommks_vs_mc_area"].get("n"):
+                continue
+            out.append([t, st["atommks_vs_mc_area"]["n"], pct(st["atommks_vs_mc_area"]["median"], 3),
+                        f"{pct(st['atommks_vs_mc_area']['min'], 2)} to {pct(st['atommks_vs_mc_area']['max'], 2)}",
+                        apct(st["zeopp_vs_mc_area"]["median_abs"], 3), pct(st["atommks_vs_mc_phi"]["median"], 3),
+                        f"{pct(st['atommks_vs_mc_phi']['min'], 2)} to {pct(st['atommks_vs_mc_phi']['max'], 2)}",
+                        apct(st["zeopp_vs_mc_phi"]["median_abs"], 3)])
+        s.append(md_table(["t (Å)", "pairs", "atomMKS area vs MC, median", "range", "Zeo++ area vs MC, median |·|",
+                           "atomMKS volume vs MC, median", "range", "Zeo++ volume vs MC, median |·|"], out))
+        s.append("\nPer pair: `area_reference/mc_comparison.csv`.\n")
+    if d.exists():
+        atomic_write_text(d / "summary.json", to_json(res))
+    return res, "".join(s)
+
+
+def load_json_dir(d):
+    d = Path(d)
+    return {p.stem: json.loads(p.read_text()) for p in sorted(d.glob("*.json"))} if d.exists() else {}
 
 
 def zeopp_md(res, rows, E, worst):
@@ -1666,6 +1826,8 @@ def write_readme(head, state, conv, zres, ires, cres, conv_md, z_md, i_md, c_md)
             ["`zeopp/zeopp_out_seed*/`", "raw Zeo++ .vol/.sa output and logs (with the command line)"],
             ["`zeopp/frameworks_levels.csv`, `accessibility_disagreements.csv`, `summary.json`", "table 1"],
             ["`zeopp_seed_<S>/`", "the seed-B copy of Zeo++ 0.3 (built here)"],
+            ["`area_reference/dimer.json`, `mc/<FW>.json`, `mc_comparison.csv`", "table 1 diagnostic: dimer closed "
+                                                                               "form and exact-geometry Monte Carlo"],
             ["`invariance/h{0.2,0.1}/<id>.npz`, `per_framework.csv`, `summary.csv`, `summary.json`", "table 2"],
             ["`cost/parts/`, `timing.csv`, `scaling.csv`, `pair_count.json`, `beside_poreblazer.csv`", "table 4"],
             ["`logs/`", "one log per stage"]]),
@@ -1673,7 +1835,9 @@ def write_readme(head, state, conv, zres, ires, cres, conv_md, z_md, i_md, c_md)
         "export VIRTUAL_ENV= ATOMMKS_WORKERS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1\n"
         "S='uv run python scripts/ch4/twopoint_checks.py'\n"
         "$S convergence-run --h=0.1; $S convergence-run --h=0.05; $S convergence-run --h=0.2   # ~2 h\n"
-        f"$S build-zeopp-seed --seed={SEED_B}; $S zeopp-run; $S seed-run                        # ~1.5 h\n"
+        f"$S build-zeopp-seed --seed={SEED_B}; $S zeopp-run; $S seed-run                        # ~1 h\n"
+        "$S seed-run --extra=W --only=W; $S seed-run --scale=10 --extra=W --only=W   # W = the worst five, comma-separated\n"
+        "$S area-reference                                                               # table 1 diagnostic\n"
         "$S invariance-run --h=0.2; $S invariance-run --h=0.1                                  # ~1.5 h\n"
         "$S cost-run                     # quiet machine only\n$S tables                       # reads the parts\n```\n",
     ]
@@ -1733,6 +1897,7 @@ def stage_tables():
 STAGES = {"convergence-run": stage_convergence_run, "zeopp-run": stage_zeopp_run, "seed-run": stage_seed_run,
           "build-zeopp-seed": stage_build_zeopp_seed, "invariance-run": stage_invariance_run,
           "cost-run": stage_cost_run, "cost-one": stage_cost_one, "tables": stage_tables,
+          "area-reference": stage_area_reference,
           "headline": stage_headline}
 
 if __name__ == "__main__":
