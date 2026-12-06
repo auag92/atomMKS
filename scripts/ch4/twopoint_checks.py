@@ -1055,15 +1055,17 @@ def cost_md(res, rows, side, pc):
         n_med = 2.62e6  # median voxels of a Wang structure at h = 0.1 (work order §4; wang_voxel_counts.out)
         r_ = max(pc, key=lambda r: r["n_voxels"])
         t_dir = r_["direct_s"] * (n_med / r_["n_voxels"]) ** 2
+        t_dir_fit = r_["direct_s"] * (n_med / r_["n_voxels"]) ** bd
         res["pair_count_direct_exponent"] = bd
-        res["pair_count_direct_extrapolated_s_at_2.62M"] = t_dir
+        res["pair_count_direct_extrapolated_s_at_2.62M"] = {"N^2": t_dir, "measured exponent": t_dir_fit}
         s.append("\n**Direct pair counting against the FFT** (MVY, mask [F ≥ 0], every shift):\n\n")
         s.append(md_table(["h (Å)", "voxels", "FFT (s)", "direct (s)", "direct / FFT", "largest difference"],
                           [[f"{r['h_A']:g}", r["n_voxels"], f"{r['fft_s']:.4f}", f"{r['direct_s']:.2f}",
                             f"{r['direct_s'] / r['fft_s']:,.0f}", sci(r["max_abs_diff"])] for r in pc]))
-        s.append(f"\nThe direct time grows as N^{bd:.2f} here (N² expected). At the median Wang structure at h = 0.1 "
-                 f"(2.62 million voxels) the direct count would take about {t_dir / 3600:.1f} h per level, by N² from "
-                 f"the largest case above; the FFT step takes seconds (table above).\n")
+        s.append(f"\nThe direct time grows as N^{bd:.2f} over these sizes (per-shift overhead; the work is N² "
+                 f"multiply-adds). Extrapolated from the largest case to the median Wang structure at h = 0.1 (2.62 "
+                 f"million voxels): {t_dir_fit / 3600:.1f} h per level with the measured exponent, {t_dir / 3600:.1f} h "
+                 "with N²; the 18 FFT autocorrelations of a structure that size take seconds (table above).\n")
     if side:
         s.append(f"\n**Beside PoreBlazer v4** (cube 0.2 Å, its full run, from the benchmark's existing timing12 run; "
                  f"time is PoreBlazer's whole run: PLD, PSD, volumes, surface area). PoreBlazer's geometric volume "
