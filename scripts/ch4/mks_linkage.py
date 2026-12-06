@@ -26,6 +26,12 @@ THE GUARD (design §12). Without --shuffle-label the script exits unless PREREG_
 exists at the workspace root AND every feature file's SHA-256 equals FEATURE_SHA256. Both are empty until
 Gate P (step E2), so no real-label run is possible by accident.
 
+THE MASTER SPLIT (design §3, amended by Apaar 6 Dec 2026). Every run uses one split: E-transport's 50 folds,
+written once in scripts/ch4/mks_master_split.csv (id, fold_r0..fold_r4: each structure's test fold per repeat).
+Before anything uses it, the script asserts it equals a5_linkage.folds(n, 5, 10) and E-transport's stored
+folds.csv. A run on fewer rows restricts it to those rows (each structure keeps its fold); folds are never
+regenerated. Each run asserts, by id, that every structure's test fold is the master's (`split_check.json`).
+
 Inputs (read only): Phase 1's features data/derived/wang_twopoint_v1/ (h = 0.1 Å) and h0.2/, joined BY ID
 (their ids.txt is file order; a5's rows are sorted); E-transport's blocks and label via a5_linkage.load_data();
 for E-ads, Simon's methane labels via code/zeoscreen/src/zeoscreen/labels.py.
@@ -61,6 +67,7 @@ TP = {"h0.1": DERIVED / "wang_twopoint_v1", "h0.2": DERIVED / "wang_twopoint_v1"
 A5_OUT = DERIVED / "wang_diffusion_linkage_v1"
 DEFAULT_OUT = DERIVED / "wang_mks_linkage_v1"
 ZEOSCREEN_SRC = WORKSPACE / "code" / "zeoscreen" / "src"
+MASTER_SPLIT = Path(__file__).resolve().parent / "mks_master_split.csv"  # design §3 (amended 6 Dec)
 
 # ----------------------------------------------------------------------------------------------
 # Gate P constants. EMPTY until step E2 (registration). Never fill them outside Gate P.
@@ -144,7 +151,7 @@ VARIANTS = {
     "h02": dict(group="h02", feat="h0.2", rows="all", k=K_MAIN, g="G", scaled=False,
                 what="§9.4: features at h = 0.2 Å, radial node 0 dropped (Apaar, 6 Dec)"),
     "hypo": dict(group="hypo", feat="h0.1", rows="hypo", k=K_MAIN, g="G", scaled=False,
-                 what="§9.5: hypothetical structures only, also without h8184719; folds regenerated"),
+                 what="§9.5: hypothetical structures only, also without h8184719; the master split restricted"),
 }
 SENS_VARIANTS = ("k5", "k20", "scaled", "noarea", "h02", "hypo")
 VARIANT_CHANGES = {  # blocks a variant changes; sets without them are identical to main's (same rows, folds)
@@ -488,6 +495,9 @@ class Ctx:
                 y = np.random.default_rng(self.shuffle).permutation(y)
                 self.log(f"DEBUG: label shuffled with seed {self.shuffle}; no real result is computed")
             self._data = (ids, blocks, y)
+            self.F, self.records["master_split"] = master_split(ids)
+            self.log(f"master split {MASTER_SPLIT.name} (SHA-256 {self.records['master_split']['sha256'][:16]}): "
+                     f"equals a5_linkage.folds(n, 5, 10) and E-transport's folds.csv")
         return self._data
 
     def feat(self, h):
@@ -500,19 +510,92 @@ class Ctx:
                      f"({time.time() - t0:.0f} s)")
         return self._feat[h]
 
-    def folds(self, n):
-        return a5.folds(n, self.n_repeats, self.n_folds)
+    def split(self, idx, name, n_repeats=None):
+        """The master split restricted to rows idx, checked by id and recorded under `name`."""
+        ids, _, _ = self.data()
+        fl = master_folds(self.F, idx, self.n_repeats if n_repeats is None else n_repeats, self.n_folds)
+        rec = split_check(ids, idx, fl, complete=not self.quick)
+        self.records.setdefault("split_check", {})[name] = rec
+        sc = self.out / "split_check.json"
+        allrec = json.load(open(sc)) if sc.exists() else {}
+        allrec[name] = rec
+        json.dump(allrec, open(sc, "w"), indent=1)
+        self.log(f"split {name}: {rec['rows']} rows, {rec['folds']} folds, test sizes {rec['test_size_min']}-"
+                 f"{rec['test_size_max']}, test/train {rec['test_train_ratio_min']:.4f}-{rec['test_train_ratio_max']:.4f}; "
+                 f"every test fold equals the master's: {rec['all_equal_master']}")
+        return fl
 
 
-def check_folds(ctx, ids, fl):
-    """§3: regenerated folds equal E-transport's stored folds.csv (by id)."""
-    stored = {r["id"]: r for r in csv.DictReader(open(A5_OUT / "folds.csv", newline=""))}
-    assert set(stored) == set(ids)
-    bad = 0
+MASTER_COLS = [f"fold_r{r}" for r in range(a5.N_REPEATS)]
+
+
+def read_master():
+    rows = list(csv.DictReader(open(MASTER_SPLIT, newline="")))
+    assert rows and list(rows[0]) == ["id"] + MASTER_COLS, "master split: wrong columns"
+    m = {r["id"]: [int(r[c]) for c in MASTER_COLS] for r in rows}
+    assert len(m) == len(rows), "master split: duplicate ids"
+    return m
+
+
+def master_split(ids):
+    """§3 (amended 6 Dec): load the master split and assert it equals the regenerated a5_linkage.folds(n, 5, 10)
+    and E-transport's stored folds.csv, joining by id. Returns F (n x 5, rows in `ids` order) and a record."""
+    m = read_master()
+    assert set(m) == set(ids) and len(m) == len(ids), "master split: ids differ from E-mks's rows"
+    F = np.array([m[s] for s in ids])
+    assert F.min() == 0 and F.max() == a5.N_FOLDS - 1
+    regen = np.full_like(F, -1)
+    for r, f, tr, te in a5.folds(len(ids), a5.N_REPEATS, a5.N_FOLDS):
+        regen[te, r] = f
+    assert (regen == F).all(), "master split differs from a5_linkage.folds(n, 5, 10)"
+    stored = {r["id"]: [int(r[c]) for c in MASTER_COLS] for r in csv.DictReader(open(A5_OUT / "folds.csv", newline=""))}
+    assert set(stored) == set(ids) and all(stored[s] == m[s] for s in ids), "master split differs from folds.csv"
+    return F, {"file": str(MASTER_SPLIT.relative_to(WORKSPACE)), "sha256": provenance.sha256(MASTER_SPLIT),
+               "rows": len(ids), "equal_regenerated_a5_folds": True, "equal_e_transport_folds_csv": True,
+               "e_transport_folds_csv_sha256": provenance.sha256(A5_OUT / "folds.csv")}
+
+
+def master_folds(F, idx, n_repeats, n_folds):
+    """The master split restricted to rows idx: [(repeat, fold, train, test)], global row indices, ascending."""
+    idx = np.asarray(idx)
+    assert idx.ndim == 1 and (np.diff(idx) > 0).all(), "rows must be ascending and unique"
+    return [(r, f, idx[F[idx, r] != f], idx[F[idx, r] == f]) for r in range(n_repeats) for f in range(n_folds)]
+
+
+def split_check(ids, idx, fl, complete=True):
+    """Assert, joining by id against the master file itself, that every structure's test fold in `fl` is its
+    master fold, that train and test partition the run's rows, and (complete runs) that each structure is tested
+    once per repeat. Raises AssertionError otherwise. Returns sizes and test-to-training ratios."""
+    m = read_master()
+    rows = set(int(i) for i in idx)
+    seen = {}
     for r, f, tr, te in fl:
+        assert set(map(int, tr)).isdisjoint(map(int, te)), "train and test overlap"
+        assert set(map(int, tr)) | set(map(int, te)) == rows, "train + test is not the run's rows"
         for i in te:
-            bad += int(stored[ids[i]][f"fold_r{r}"]) != f
-    return bad
+            assert m[ids[i]][r] == f, f"{ids[i]}: test fold {f} in repeat {r}, master {m[ids[i]][r]}"
+            assert (r, int(i)) not in seen, "tested twice in one repeat"
+            seen[(r, int(i))] = f
+        for i in tr:
+            assert m[ids[i]][r] != f, f"{ids[i]} trains in its own master fold"
+    reps = sorted({r for r, _, _, _ in fl})
+    if complete:
+        assert len(seen) == len(rows) * len(reps), "some structure is never tested in a repeat"
+    te_sizes = [len(te) for _, _, _, te in fl]
+    ratios = [len(te) / len(tr) for _, _, tr, te in fl]
+    return {"rows": len(rows), "repeats": len(reps), "folds": len(fl), "test_size_min": min(te_sizes),
+            "test_size_max": max(te_sizes), "test_train_ratio_min": min(ratios), "test_train_ratio_max": max(ratios),
+            "test_train_ratio_mean": float(np.mean(ratios)), "nb_ratio_used": NB_TEST_TRAIN,
+            "all_equal_master": True, "complete": complete, "master_sha256": provenance.sha256(MASTER_SPLIT)}
+
+
+def write_folds_file(path, ids, idx, F, n_repeats):
+    """The master split restricted to the run's rows, as a file (id, fold_r0, ...)."""
+    with open(path, "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["id"] + MASTER_COLS[:n_repeats])
+        for i in idx:
+            w.writerow([ids[i]] + F[i, :n_repeats].tolist())
 
 
 # ----------------------------------------------------------------------------------------------
@@ -523,15 +606,13 @@ def step_reproduce(ctx):
     """§12: refit A, B, C1, W0, W1 and compare every row with E-transport's regression_folds.csv (1e-9).
     With --shuffle-label the reference is a5_linkage.py's own shuffled run (--a5-ref)."""
     ids, a5b, y = ctx.data()
-    fl = ctx.folds(len(y))
-    nbad = check_folds(ctx, ids, fl)
-    ctx.log(f"reproduce: folds regenerated by a5_linkage.folds equal stored folds.csv: {nbad == 0} ({nbad} differ)")
+    fl = ctx.split(np.arange(len(y)), "reproduce")
     ref_dir = ctx.a5_ref
     rows = _run_pool(ctx, y, {"a5b": a5b, "feat": {}}, [("repro", ["repro"], r, f, tr, te) for r, f, tr, te in fl],
                      task=_repro_task)
     rows = sort_rows([x for res in rows for x in res])
     write_csv(ctx.out / "reproduction_folds.csv", rows)
-    res = {"folds_equal_stored": nbad == 0, "n_rows": len(rows), "reference": None}
+    res = {"master_split": ctx.records["master_split"], "n_rows": len(rows), "reference": None}
     if ref_dir is not None and (ref_dir / "regression_folds.csv").exists():
         ref = {(r["repeat"], r["fold"], r["set"], r["model"]): r for r in read_csv(ref_dir / "regression_folds.csv")}
         worst = {k: 0.0 for k in ("r2", "mae", "top5", "alpha")}
@@ -554,7 +635,7 @@ def step_reproduce(ctx):
         ok = None
         ctx.log(f"reproduce: no reference regression_folds.csv in {ref_dir}; comparison not made")
     json.dump(res, open(ctx.out / "reproduction_check.json", "w"), indent=1)
-    if ok is False or nbad:
+    if ok is False:
         sys.exit("reproduction check FAILED: stop (design §12)")
 
 
@@ -598,12 +679,12 @@ def run_variants(ctx, variants, y, rows_all, a5b, tag_prefix="", label="diffusio
     parts = ctx.out / "parts"
     parts.mkdir(exist_ok=True)
     fp = {"script_sha256": script_sha(), "shuffle": ctx.shuffle, "quick": ctx.quick, "label": label,
-          "kmax": KMAX}
+          "kmax": KMAX, "master_split_sha256": provenance.sha256(MASTER_SPLIT)}
     tasks, done = [], []
     fold_lists = {}
     for g, vs in groups.items():
         idx = rows_idx[VARIANTS[vs[0]]["rows"]]
-        fl = ctx.folds(len(idx))
+        fl = ctx.split(idx, f"{tag_prefix}{label}:{g}")  # global indices, the master's folds
         fold_lists[g] = (idx, fl)
         for r, f, tr, te in fl:
             pth = parts / f"{tag_prefix}{g}_{'+'.join(vs)}_r{r}_f{f}"
@@ -612,7 +693,7 @@ def run_variants(ctx, variants, y, rows_all, a5b, tag_prefix="", label="diffusio
                 if rec["fingerprint"] == fp:
                     done.append(rec)
                     continue
-            tasks.append((g, vs, r, f, idx[tr], idx[te]))
+            tasks.append((g, vs, r, f, tr, te))
     ctx.log(f"{tag_prefix or ''}fit {label}: variants {variants}; {len(tasks)} tasks to run, {len(done)} resumed "
             f"from parts/; rows {[len(rows_idx[VARIANTS[vs[0]]['rows']]) for vs in groups.values()]}")
     t0 = time.time()
@@ -634,6 +715,13 @@ def run_variants(ctx, variants, y, rows_all, a5b, tag_prefix="", label="diffusio
                 ctx.log(f"  {i + 1}/{len(tasks)} tasks in {time.time() - t0:.0f} s (last: {rec['group']} "
                         f"r{rec['repeat']} f{rec['fold']}, {rec['wall_s']} s)")
     wall = time.time() - t0
+    # the test rows each worker actually used (saved in its part) are the master's, fold by fold
+    te_of = {(g, r, f): te for g, (idx, fl) in fold_lists.items() for r, f, tr, te in fl}
+    for rec in done:
+        z = np.load(parts / f"{tag_prefix}{rec['group']}_{'+'.join(rec['variants'])}_r{rec['repeat']}_f{rec['fold']}.npz")
+        te = te_of[(rec["group"], rec["repeat"], rec["fold"])]
+        assert np.array_equal(z["te"], te), "a part's test rows differ from the master split"
+        assert all(x["n_test"] == len(te) for x in rec["rows"])
     # assemble per variant
     out = {}
     for v in variants:
@@ -664,10 +752,10 @@ def run_variants(ctx, variants, y, rows_all, a5b, tag_prefix="", label="diffusio
             oof = {k: np.full(len(y), np.nan) for k in keys}
             for r, f, tr, te in fl:
                 z = np.load(parts / f"{tag_prefix}{g}_{'+'.join(vs)}_r{r}_f{f}.npz")
-                assert (z["te"] == idx[te]).all()
+                assert (z["te"] == te).all(), "stored test rows differ from the master's"
                 for s in ALL_SETS:
                     for m in MODELS:
-                        oof[(r, s, m)][idx[te]] = z[f"main|{s}|{m}"]
+                        oof[(r, s, m)][te] = z[f"main|{s}|{m}"]
             with open(ctx.out / f"{tag_prefix}regression_oof_predictions.csv", "w", newline="") as fh:
                 w = csv.writer(fh)
                 w.writerow(["id", "y"] + [f"r{r}_{s}_{m}" for r, s, m in keys])
@@ -680,32 +768,14 @@ def run_variants(ctx, variants, y, rows_all, a5b, tag_prefix="", label="diffusio
             write_csv(ctx.out / f"{tag_prefix}regression_pooled_oof.csv", pooled)
         if g == "hypo":
             (ctx.out / f"{tag_prefix}sensitivity_hypo_ids.txt").write_text("\n".join(ids[i] for i in idx) + "\n")
-            a = np.full((len(idx), ctx.n_repeats), -1)
-            for r, f, tr, te in fl:
-                a[te, r] = f
-            with open(ctx.out / f"{tag_prefix}sensitivity_hypo_folds.csv", "w", newline="") as fh:
-                w = csv.writer(fh)
-                w.writerow(["id"] + [f"fold_r{r}" for r in range(ctx.n_repeats)])
-                for j, i in enumerate(idx):
-                    w.writerow([ids[i]] + a[j].tolist())
+            write_folds_file(ctx.out / f"{tag_prefix}sensitivity_hypo_split.csv", ids, idx, ctx.F, ctx.n_repeats)
     ctx.log(f"{tag_prefix}fit {label}: {sum(len(v) for v in out.values())} fits in {wall:.0f} s wall")
     return out, wall
 
 
-def write_main_folds(ctx, ids, fl, path):
-    a = np.full((len(ids), ctx.n_repeats), -1)
-    for r, f, tr, te in fl:
-        a[te, r] = f
-    with open(path, "w", newline="") as fh:
-        w = csv.writer(fh)
-        w.writerow(["id"] + [f"fold_r{r}" for r in range(ctx.n_repeats)])
-        for i, sid in enumerate(ids):
-            w.writerow([sid] + a[i].tolist())
-
-
 def step_regress(ctx, variants=("main",)):
     ids, a5b, y = ctx.data()
-    write_main_folds(ctx, ids, ctx.folds(len(y)), ctx.out / "folds.csv")
+    write_folds_file(ctx.out / "folds.csv", ids, np.arange(len(y)), ctx.F, ctx.n_repeats)
     out, wall = run_variants(ctx, list(variants), y, np.arange(len(y)), a5b)
     ctx.records.setdefault("fit_wall_s", {})["+".join(variants)] = round(wall, 1)
     if "main" in out and (ctx.out / "reproduction_folds.csv").exists():
@@ -733,7 +803,7 @@ def step_fit(ctx):
 
 def step_control2(ctx):
     ids, a5b, y = ctx.data()
-    fl = a5.folds(len(y), 1, ctx.n_folds)  # repeat 0's folds
+    fl = ctx.split(np.arange(len(y)), "control2", n_repeats=1)  # repeat 0's folds of the master split
     rows = []
     t0 = time.time()
     for h in ("h0.1", "h0.2"):
@@ -914,9 +984,20 @@ def summarise_dir(ctx, d, title, sens=True, controls=True):
     rep = d / "reproduction_check.json"
     if rep.exists():
         rj = json.load(open(rep))
+        ms = rj["master_split"]
         md += ["## 1. Reproduction check (§12)", "",
-               f"- Folds regenerated by `a5_linkage.folds` equal E-transport's `folds.csv`: {rj['folds_equal_stored']}",
+               f"- Master split `{ms['file']}` (SHA-256 `{ms['sha256']}`) equals `a5_linkage.folds(n, 5, 10)`: "
+               f"{ms['equal_regenerated_a5_folds']}; equals E-transport's `folds.csv`: {ms['equal_e_transport_folds_csv']}",
                f"- Reference: {rj['reference']}", ""]
+    scp = d / "split_check.json"
+    if scp.exists():
+        md += ["## Split check (design §3, amended 6 Dec): every run's test folds against the master split, by id", "",
+               "| Run | Rows | Folds | Test size | Test/train ratio (min–max) | Equal to the master |",
+               "|---|---|---|---|---|---|"]
+        for k, r in json.load(open(scp)).items():
+            md.append(f"| {k} | {r['rows']} | {r['folds']} | {r['test_size_min']}–{r['test_size_max']} | "
+                      f"{r['test_train_ratio_min']:.4f}–{r['test_train_ratio_max']:.4f} | {r['all_equal_master']} |")
+        md += ["", f"The variance correction uses 1/9 = {NB_TEST_TRAIN:.4f} throughout (§3).", ""]
     md += ["## 2. Headline table (mean over repeats of the 10-fold means ± SD over repeat means)", "",
            md_headline(hl), "", "## 3. Rules (§6; R², per model; Holm across the five rules within a model)", "",
            md_compare(rules, "r2", verdict_cols=True), "",
@@ -1021,7 +1102,9 @@ def step_ads(ctx):
         sub._data, sub._feat, sub.records = ctx._data, ctx._feat, ctx.records
         n_hyp = int(sum(1 for k in a5b["kind"] if k == "pcod"))
         ctx.log(f"ads {t}: {len(idx)} rows (hypothetical rows of E-mks: {n_hyp}; non-finite target: {n_hyp - len(idx)})")
+        sub.F = ctx.F
         out, wall = run_variants(sub, ["main"], y, idx, a5b, label=t)
+        write_folds_file(d / "folds.csv", ids, idx, ctx.F, ctx.n_repeats)
         ctx.records.setdefault("ads", {})[t] = {"rows": int(len(idx)), "wall_s": round(wall, 1),
                                                 "non_finite_dropped": n_hyp - len(idx)}
         (d / "ids.txt").write_text("\n".join(ids[i] for i in idx) + "\n")
