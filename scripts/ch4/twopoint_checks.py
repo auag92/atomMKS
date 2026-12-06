@@ -1575,12 +1575,16 @@ def tables_area_reference(rows):
                           [[r["framework"], f"{r['level_A']:g}", f"{r['mc_area_A2']:.2f} ± {r['mc_area_se_A2']:.2f}",
                             rel(r["area_h0.1_delta0.2_A2"], r), rel(r["area_h0.05_delta0.2_A2"], r),
                             rel(r["area_h0.05_delta0.1_A2"], r), rel(r["extrapolated_A2"], r)] for r in dc]))
-        s.append("\nAt δ = 0.2 the error does not change when the grid is halved; halving δ divides it by about four. "
-                 "The error is the shell's own (surface geometry within δ of the level: sharp creases between "
-                 "overlapping atom spheres at t = 0 read low, ridges of F and small curved features at t > 0 read "
-                 "high), of order δ², not discretisation.\n" if all(
-                     abs(r["area_h0.05_delta0.2_A2"] / r["area_h0.1_delta0.2_A2"] - 1) < 0.005 for r in dc)
-                 else "\nRead the rows case by case.\n")
+        fac = [(r["area_h0.05_delta0.2_A2"] / r["mc_area_A2"] - 1) / (r["area_h0.05_delta0.1_A2"] / r["mc_area_A2"] - 1)
+               for r in dc]
+        res["delta_check_error_ratio"] = fac
+        s.append(f"\nAt δ = 0.2 the error does not change when the grid is halved; halving δ divides it by "
+                 f"{min(fac):.1f} to {max(fac):.1f} (an error of order δ² would give 4). So the error is the shell's "
+                 "own, set by the surface's geometry within δ of the level, not discretisation. The dimer above shows "
+                 "that sharp concave creases between overlapping atom spheres (t = 0) read low; what makes some "
+                 "levels t > 0 read high was not isolated here (candidates: ridges of F within δ of t, small curved "
+                 "features).\n" if all(abs(r["area_h0.05_delta0.2_A2"] / r["area_h0.1_delta0.2_A2"] - 1) < 0.005
+                                       for r in dc) else "\nRead the rows case by case.\n")
     if d.exists():
         atomic_write_text(d / "summary.json", to_json(res))
     return res, "".join(s)
