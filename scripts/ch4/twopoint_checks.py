@@ -1350,6 +1350,8 @@ def zeopp_out(fw, t, seed, scale=1):
         return None
     v = parse_zeopp(p.read_text(), ["AV_Volume_fraction", "NAV_Volume_fraction", "Number_of_channels"])
     s = parse_zeopp(p.with_suffix(".sa").read_text(), ["ASA_A^2", "NASA_A^2"])
+    if None in v.values() or None in s.values():  # a file Zeo++ has opened but not yet written
+        return None
     return {"phi": v["AV_Volume_fraction"] + v["NAV_Volume_fraction"], "acc_phi": v["AV_Volume_fraction"],
             "area": s["ASA_A^2"] + s["NASA_A^2"], "acc_area": s["ASA_A^2"], "channels": v["Number_of_channels"]}
 
