@@ -1,6 +1,6 @@
 """Gate T, two-point statistics: tests TP1 to TP12 of the MKS work order of 2026-12-05
 (notes/mks_two_point_work_order.md §6.2), for atommks.twopoint (§5.4 to §5.6). TP13 (PyMKS) is a separate
-PEP 723 script, scratch/mks_phase1_2026-12-06/tp13_pymks.py, with its own environment.
+PEP 723 script with its own environment (Python 3.11): `uv run code/atomMKS/scripts/ch4/tp13_pymks.py`.
 
 Tolerances are the work order's, copied unchanged; "measured" values in comments are the planner's. A test that
 misses is reported with its measured value, not loosened. Measured values are recorded with
