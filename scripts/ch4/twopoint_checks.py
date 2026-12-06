@@ -1712,11 +1712,33 @@ TRANSFORMS = ("super222", "shift", "permute", "recell")
 
 def tables_invariance(disc):
     fws, rows = invariance_frameworks()
-    res, out_rows = {}, []
+    res, out_rows, scale = {}, [], {}
     for h in (0.2, 0.1):
         d = OUT / "invariance" / f"h{h:g}"
         P = load_npz_dir(d, [r["id"] for r in rows])
         res[f"{h:g}"] = {"n": len(P), "complete": len(P) == len(rows)}
+        # for scale: the change in units of the between-framework spread of the originals (the measure of table 3)
+        O = [fw for fw in fws if f"{fw}__orig" in P]
+        for tr in TRANSFORMS:
+            have = [fw for fw in O if f"{fw}__{tr}" in P]
+            groups = {tr: have}
+            if tr == "super222":
+                groups = {"super222_exact": [fw for fw in have if np.array_equal(P[f"{fw}__{tr}"]["n"],
+                                                                                  2 * P[f"{fw}__orig"]["n"])],
+                          "super222_not_exact": [fw for fw in have if not np.array_equal(P[f"{fw}__{tr}"]["n"],
+                                                                                          2 * P[f"{fw}__orig"]["n"])]}
+            for g, sel in groups.items():
+                if len(O) < 3 or not sel:
+                    continue
+                for key in ("radial", "axial"):
+                    Om = np.stack([P[f"{fw}__orig"][key] for fw in O])
+                    Dm = np.stack([P[f"{fw}__{tr}"][key] - P[f"{fw}__orig"][key] for fw in sel])
+                    rk = []
+                    for k, t in enumerate(LEVELS17):
+                        den = np.sqrt(np.mean(Om[:, k].reshape(len(O), -1).var(axis=0, ddof=1)))
+                        if t <= 3.5 + 1e-9 and den > 0:
+                            rk.append(float(np.sqrt(np.mean(Dm[:, k] ** 2)) / den))
+                    scale[(h, g, key)] = max(rk) if rk else float("nan")
         for fw in fws:
             o = P.get(f"{fw}__orig")
             if o is None:
@@ -1760,6 +1782,11 @@ def tables_invariance(disc):
             for k in QK:
                 r = max(G, key=lambda r: r[k])
                 row[k], row[f"{k}_framework"] = r[k], r["framework"]
+            gkey = {"atom order": "permute", "supercell, counts multiply exactly": "super222_exact",
+                    "supercell, counts do not multiply": "super222_not_exact", "origin shift": "shift",
+                    "re-celling": "recell"}[name]
+            row["spread_ratio_radial"] = scale.get((h, gkey, "radial"), float("nan"))
+            row["spread_ratio_axial"] = scale.get((h, gkey, "axial"), float("nan"))
             row["empty_flips"] = sum(r["empty_flips"] for r in G)
             row["carried_ok"] = all(r["carried_ok"] for r in G)
             if kind == "rounding":
@@ -1797,9 +1824,16 @@ def invariance_md(res, summary, disc):
             rows.append([f"{r['h_A']:g}", r["re-description"], 0] + ["—"] * 8)
             continue
         rows.append([f"{r['h_A']:g}", r["re-description"], r["n"], sci(r["phi"]), sci(r["area_rel"]), sci(r["radial"]),
-                     sci(r["axial"]), sci(r["scalar_radial"]), sci(r["scalar_axial"]), r["empty_flips"], r["verdict"]])
+                     sci(r["axial"]), sci(r["scalar_radial"]), sci(r["scalar_axial"]), r["empty_flips"],
+                     f"{r['spread_ratio_radial']:.4f} / {r['spread_ratio_axial']:.4f}", r["verdict"]])
     s.append(md_table(["h (Å)", "re-description", "frameworks", "phi", "area (rel.)", "radial", "channel-aligned",
-                       "scalar radial", "scalar channel-aligned", "level emptiness flips", "verdict"], rows))
+                       "scalar radial", "scalar channel-aligned", "level emptiness flips",
+                       "for scale: RMS change / spread, radial / channel-aligned", "verdict"], rows))
+    s.append("\n'For scale' is the measure of table 3 applied here: the RMS change over the frameworks and nodes divided "
+             "by the between-framework spread of the 20 original descriptions, largest over the levels up to 3.5 Å. "
+             "It does not enter the verdict. Two descriptions at the same spacing each carry their own discretisation "
+             "error, so their difference can approach twice that error, whereas h against h/2 shows only part of it; "
+             "and the h = 0.1 reference of table 3 rests on 24 structures.\n")
     s.append("\nReference sizes from table 3 (largest change between h and h/2 over its structures): "
              + "; ".join(f"h = {h}: " + ", ".join(f"{k} {sci(v)}" for k, v in ref.items()) for h, ref in disc.items())
              + ".\n")
