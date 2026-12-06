@@ -1103,6 +1103,8 @@ def tables_convergence():
                 r = ratio(P[key][0][:, k], P[key][1][:, k], M01[key][:, k])
                 row = {"pair": f"{hc:g} vs {hf:g}", "level_A": t, "form": name, "n_structures": len(sel), "ratio": r,
                        "empty_at_one_spacing_only": int(((pc > 0) != (pf > 0)).sum())}
+                if key == "radial":  # diagnostic: node 0 (r = 0) holds almost only the zero lag at h = 0.2
+                    row["ratio_without_node0"] = ratio(P[key][0][:, k, 1:], P[key][1][:, k, 1:], M01[key][:, k, 1:])
                 if expect:
                     row["expectation"] = "<= 0.05" if t <= 3.5 + 1e-9 else "none (level above 3.5 A)"
                     row["verdict"] = ("met" if r <= 0.05 else "missed") if t <= 3.5 + 1e-9 else "recorded"
@@ -1140,8 +1142,13 @@ def tables_convergence():
     m3 = {}
     for h, sub in ((0.1, "parts"), (0.2, "h0.2/parts")):
         got = load_npz_dir(provenance.DERIVED / "wang_twopoint_v1" / sub, ids)
-        same = [all(np.array_equal(H[h][i][k], got[i][k]) for k in FEATURE_KEYS) for i in got if i in H[h]]
-        m3[f"{h:g}"] = {"compared": len(same), "bit_identical": int(sum(same))}
+        common = [i for i in got if i in H[h]]
+        feats = [all(np.array_equal(H[h][i][k], got[i][k]) for k in FEATURE_KEYS if k != "u") for i in common]
+        du = [float(np.abs(H[h][i]["u"] - got[i]["u"]).max()) for i in common]
+        # M3 stores u as channel_direction returns it; two_point_features (stored here) returns it after AxialNodes
+        # normalises it once more, so the two can differ in the last bit while every feature array is identical
+        m3[f"{h:g}"] = {"compared": len(common), "feature_arrays_bit_identical": int(sum(feats)),
+                        "u_max_abs_diff": max(du) if du else None}
     rep["against_M3_production_parts"] = m3
     res["planner_reproduction"] = rep
     res["discretisation_size"] = {}
@@ -1194,10 +1201,14 @@ def convergence_md(res, gm_rows, tp_rows):
         verdicts = {rr.get("verdict"), ra.get("verdict")} - {None, ""}
         verdict = "missed" if "missed" in verdicts else ("met" if verdicts == {"met"} else ", ".join(verdicts))
         lev_s = lev if lev == "scalar g" else f"{float(lev):.2f}"
-        rows.append([pair, lev_s, f"{rr.get('ratio', float('nan')):.4f}", f"{ra.get('ratio', float('nan')):.4f}",
-                     rr.get("empty_at_one_spacing_only", ""), verdict])
-    s.append(md_table(["spacings (Å)", "t (Å)", "radial", "channel-aligned", "empty at one spacing only",
-                       "verdict"], rows))
+        rows.append([pair, lev_s, f"{rr.get('ratio', float('nan')):.4f}",
+                     f"{rr['ratio_without_node0']:.4f}" if "ratio_without_node0" in rr else "—",
+                     f"{ra.get('ratio', float('nan')):.4f}", rr.get("empty_at_one_spacing_only", ""), verdict])
+    s.append(md_table(["spacings (Å)", "t (Å)", "radial", "radial without node 0 (diagnostic)", "channel-aligned",
+                       "empty at one spacing only", "verdict"], rows))
+    s.append("\nRadial node 0 (r = 0, hat width 0.2 Å) averages almost only the zero lag at h = 0.2 and lags up to "
+             "0.2 Å at finer spacings, so it carries most of the 0.2-against-0.1 radial difference; the column "
+             "without it is a diagnostic, not the §6.3.3 ratio.\n")
     rep = res.get("planner_reproduction", {})
     s.append("\n### Same sample and definitions as the planner\n\n")
     s.append(f"- h = 0.2 voxel counts, median / max: {rep.get('h0.2_voxels_median_max')} (planner 339,603 / "
