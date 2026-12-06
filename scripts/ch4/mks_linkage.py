@@ -72,8 +72,21 @@ MASTER_SPLIT = Path(__file__).resolve().parent / "mks_master_split.csv"  # desig
 # ----------------------------------------------------------------------------------------------
 # Gate P constants. EMPTY until step E2 (registration). Never fill them outside Gate P.
 # ----------------------------------------------------------------------------------------------
-PREREG_COMMIT = ""
-FEATURE_SHA256: dict[str, str] = {}
+PREREG_COMMIT = "36493c622c8f959748ac91bcaf1dc7f9b1f8ea2e"  # root commit of notes/mks_two_point_registration.md (Gate P, 6 Dec 2026)
+FEATURE_SHA256: dict[str, str] = {
+    "wang_twopoint_v1/ids.txt": "aecf8af1ab161b17e21802ae029ffe2ffe904003a8f48200c1ca575fc14f65d7",
+    "wang_twopoint_v1/phi.npy": "335657c0c099e2fc87af6ef4a621af556f50425f8c41c690cb082345525cc566",
+    "wang_twopoint_v1/area.npy": "1d35245837076beed711f4dff726a14f38c018c00652f5457f647f8ef24ee754",
+    "wang_twopoint_v1/axial.npy": "6c388c59e8f47157e61bef17c1b00d165b8a74ce7e9bc230ea1dfe2f8cc7af1c",
+    "wang_twopoint_v1/scalar_axial.npy": "2eb7f90c6bc5ef102cd6168928645faee312db737c002caca83fad246e5af117",
+    "wang_twopoint_v1/radial.npy": "2775c09ee4f4314346b2590eeee6f14ddf085bdf9953c5b5555a2a092005b28f",
+    "wang_twopoint_v1/h0.2/ids.txt": "aecf8af1ab161b17e21802ae029ffe2ffe904003a8f48200c1ca575fc14f65d7",
+    "wang_twopoint_v1/h0.2/phi.npy": "8c2e0a4a3bcda2d198e573792640b00c0891d4d851739f11ab23f9c5b4e249a8",
+    "wang_twopoint_v1/h0.2/area.npy": "28d5218f5b2547bdaa361e55af58bf148f19879a03e6b1b0a6741e22ce4d3597",
+    "wang_twopoint_v1/h0.2/axial.npy": "7e5f12de085d16d6660f1b8a83c656a06107071d844d44ce2f2a2f2c93297757",
+    "wang_twopoint_v1/h0.2/scalar_axial.npy": "b5db13cf73b580884d9cbb46a56624530f6f9a8f5b8ddb3c3fd0a51ccc28e66d",
+    "wang_twopoint_v1/h0.2/radial.npy": "a4686a1edc1247895659517fda6be836ff3eb938699377e1b0d243f7ab0fb3c5",
+}
 FEATURE_NAMES = ("ids.txt", "phi.npy", "area.npy", "axial.npy", "scalar_axial.npy", "radial.npy")
 FEATURE_FILES = tuple(f"{TP[h].relative_to(DERIVED)}/{n}" for h in ("h0.1", "h0.2") for n in FEATURE_NAMES)
 
