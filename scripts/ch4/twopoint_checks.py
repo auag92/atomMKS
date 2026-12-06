@@ -1030,7 +1030,8 @@ def cost_md(res, rows, side, pc):
          f"{res.get('staged_equals_two_point_features')}). The lag weights are built and applied block by block in "
          "one pass (`lag_average_stack`), so 'lag radial' and 'lag axial' include building the operator; its "
          "construction alone (enumeration and weights, no averaging) is timed separately. Peak memory: the process's "
-         f"peak RSS (wait4), and the running peak after each stage. Load average before / after: "
+         f"peak RSS (wait4), and the running peak after each stage. The channel-aligned direction is the c axis "
+         f"(cost only). Load average before / after: "
          f"{res.get('load_before')} / {res.get('load_after')}.\n\n"]
     hdr = ["h (Å)", "voxels", "field", "grid measures (17 levels)", "autocorrelations", "lag radial",
            "lag channel-aligned", "of which operator construction", "compute total", "process total",
@@ -1049,10 +1050,20 @@ def cost_md(res, rows, side, pc):
                  f"{', '.join(f'{h:g}' for h in SCALING_H)} Å; log-log slope of time against voxels): "
                  + ", ".join(f"{k} {v:.2f}" for k, v in fit.items()) + " (`cost/scaling.csv`).\n")
     if pc:
+        nv = np.log([r["n_voxels"] for r in pc])
+        bd = float(np.polyfit(nv, np.log([r["direct_s"] for r in pc]), 1)[0])
+        n_med = 2.62e6  # median voxels of a Wang structure at h = 0.1 (work order §4; wang_voxel_counts.out)
+        r_ = max(pc, key=lambda r: r["n_voxels"])
+        t_dir = r_["direct_s"] * (n_med / r_["n_voxels"]) ** 2
+        res["pair_count_direct_exponent"] = bd
+        res["pair_count_direct_extrapolated_s_at_2.62M"] = t_dir
         s.append("\n**Direct pair counting against the FFT** (MVY, mask [F ≥ 0], every shift):\n\n")
         s.append(md_table(["h (Å)", "voxels", "FFT (s)", "direct (s)", "direct / FFT", "largest difference"],
                           [[f"{r['h_A']:g}", r["n_voxels"], f"{r['fft_s']:.4f}", f"{r['direct_s']:.2f}",
                             f"{r['direct_s'] / r['fft_s']:,.0f}", sci(r["max_abs_diff"])] for r in pc]))
+        s.append(f"\nThe direct time grows as N^{bd:.2f} here (N² expected). At the median Wang structure at h = 0.1 "
+                 f"(2.62 million voxels) the direct count would take about {t_dir / 3600:.1f} h per level, by N² from "
+                 f"the largest case above; the FFT step takes seconds (table above).\n")
     if side:
         s.append(f"\n**Beside PoreBlazer v4** (cube 0.2 Å, its full run, from the benchmark's existing timing12 run; "
                  f"time is PoreBlazer's whole run: PLD, PSD, volumes, surface area). PoreBlazer's geometric volume "
