@@ -747,24 +747,29 @@ def run_variants(ctx, variants, y, rows_all, a5b, tag_prefix="", label="diffusio
     # main's out-of-fold predictions (sensitivity run 6) and the hypothetical subset's ids and folds
     for g, (idx, fl) in fold_lists.items():
         vs = groups[g]
-        if "main" in vs and not ctx.quick:
+        if "main" in vs:
             keys = [(r, s, m) for r in range(ctx.n_repeats) for s in ALL_SETS for m in MODELS]
             oof = {k: np.full(len(y), np.nan) for k in keys}
+            tested = np.zeros(len(y), bool)
             for r, f, tr, te in fl:
                 z = np.load(parts / f"{tag_prefix}{g}_{'+'.join(vs)}_r{r}_f{f}.npz")
                 assert (z["te"] == te).all(), "stored test rows differ from the master's"
+                tested[te] = True
                 for s in ALL_SETS:
                     for m in MODELS:
                         oof[(r, s, m)][te] = z[f"main|{s}|{m}"]
+            rows_t = idx[tested[idx]]  # every row of the run, except with --quick (3 folds only)
+            assert ctx.quick or len(rows_t) == len(idx)
             with open(ctx.out / f"{tag_prefix}regression_oof_predictions.csv", "w", newline="") as fh:
                 w = csv.writer(fh)
                 w.writerow(["id", "y"] + [f"r{r}_{s}_{m}" for r, s, m in keys])
-                for i in idx:
+                for i in rows_t:
                     w.writerow([ids[i], repr(float(y[i]))] + [repr(float(oof[k][i])) for k in keys])
             pooled = []
             for (r, s, m), p in oof.items():
-                assert np.isfinite(p[idx]).all()
-                pooled.append({"repeat": r, "set": s, "model": m, "n": len(idx), **a5.metrics(y[idx], p[idx])})
+                assert np.isfinite(p[rows_t]).all()
+                pooled.append({"repeat": r, "set": s, "model": m, "n": len(rows_t),
+                               **a5.metrics(y[rows_t], p[rows_t])})
             write_csv(ctx.out / f"{tag_prefix}regression_pooled_oof.csv", pooled)
         if g == "hypo":
             (ctx.out / f"{tag_prefix}sensitivity_hypo_ids.txt").write_text("\n".join(ids[i] for i in idx) + "\n")
