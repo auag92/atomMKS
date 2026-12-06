@@ -1665,7 +1665,9 @@ def zeopp_md(res, rows, E, worst):
         w = [abs(x[3]) for x in res["worst_vs_x10"]]
         s.append(f"\nWith ten times Zeo++'s samples (two seeds), the worst ten differences fall to {100 * min(w):.1f}% to "
                  f"{100 * max(w):.1f}% (median {100 * float(np.median(w)):.1f}%): they are Zeo++'s sampling noise at "
-                 "the default counts, at thin levels (phi_t 0.010 to 0.094).\n")
+                 f"the default counts, where little volume or area is left to sample (phi_t "
+                 f"{min(r['phi'] for v in worst.values() for r in v):.3f} to "
+                 f"{max(r['phi'] for v in worst.values() for r in v):.3f}).\n")
     th = res["thin"]
     s.append(f"\n### Thin levels (phi_t < 0.01), no expectation\n\n{th['n']} pairs: both volumes 0 in "
              f"{th['both_zero_phi']}; atomMKS 0 and Zeo++ > 0 in {th['atommks_zero_zeopp_not']}; Zeo++ 0 and "
