@@ -1886,6 +1886,26 @@ def stage_runs():
     return out
 
 
+def checksum_rows():
+    rows = []
+    for rel in ("convergence/summary.json", "convergence/grid_measures.csv", "convergence/two_point_ratio.csv",
+                "convergence/sample_ids.txt", "zeopp/summary.json", "zeopp/frameworks_levels.csv",
+                "zeopp/accessibility_disagreements.csv", "invariance/summary.json", "invariance/per_framework.csv",
+                "invariance/summary.csv", "area_reference/summary.json", "area_reference/mc_comparison.csv",
+                "area_reference/dimer.json", "area_reference/delta_check.json", "cost/summary.json",
+                "cost/timing.csv", "cost/scaling.csv", "cost/pair_count.json", "cost/beside_poreblazer.csv"):
+        f = OUT / rel
+        if f.exists():
+            rows.append([f"`{rel}`", f"`{sha256_file(f)}`", 1])
+    for rel, pat in (("convergence/h0.2", "*.npz"), ("convergence/h0.1", "*.npz"), ("convergence/h0.05", "*.npz"),
+                     ("zeopp/parts", "*.json"), ("invariance/h0.2", "*.npz"), ("invariance/h0.1", "*.npz"),
+                     ("area_reference/mc", "*.json"), ("cost/parts", "*.json")):
+        files = sorted((OUT / rel).glob(pat))
+        if files:
+            rows.append([f"`{rel}/{pat}`", f"`{provenance.manifest_sha256(files)}`", len(files)])
+    return rows
+
+
 def write_readme(head, state, conv, zres, ires, cres, conv_md, z_md, i_md, c_md):
     runs = stage_runs()
     e = zres.get("expectation", {})
@@ -1940,6 +1960,10 @@ def write_readme(head, state, conv, zres, ires, cres, conv_md, z_md, i_md, c_md)
         "`area_reference/` were computed by a run at `4c9c08b` (log `scratch/mks_phase1_2026-12-06/m2_area_reference.log`); "
         "the queue's later `area-reference` call at `7a19eaa` found them and skipped, and rewrote `run.json`.\n",
         "\n", z_md, "\n", i_md, "\n", conv_md, "\n", c_md,
+        "\n## Checksums\n\nOnly this README is in git; the other files are git-ignored by design. SHA-256 of the table "
+        "files, and for each folder of part files the SHA-256 of its sorted `sha256  name` lines (as "
+        "`sha256sum * | sha256sum` gives in that folder):\n\n",
+        md_table(["file or folder", "SHA-256", "files"], checksum_rows()),
         "\n## Files\n\n",
         md_table(["path", "content"], [
             ["`convergence/sample_ids.txt`", "the 240 ids (planner's seed), in sample order; the first 24 are the "
