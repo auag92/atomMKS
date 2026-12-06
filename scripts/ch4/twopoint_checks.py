@@ -1620,6 +1620,44 @@ def write_readme(head, state, conv, zres, ires, cres, conv_md, z_md, i_md, c_md)
     atomic_write_text(OUT / "README.md", "".join(lines))
 
 
+def stage_headline():
+    """Print the headline numbers from the written summaries (reads only; for the PROGRESS check commands)."""
+    def load(p):
+        p = OUT / p
+        return json.loads(p.read_text()) if p.exists() else {}
+    c, z, i, k = (load("convergence/summary.json"), load("zeopp/summary.json"), load("invariance/summary.json"),
+                  load("cost/summary.json"))
+    if c:
+        print("convergence: STOP", c.get("STOP_two_point_level_over_0.05"), "| grid measures missed",
+              c.get("grid_measures_missed"), "| planner voxels", c["planner_reproduction"].get("h0.2_voxels_median_max"),
+              "| probe48 max diff", c["planner_reproduction"].get("probe48_max_abs_diff_from_planner"),
+              "| M3", c["planner_reproduction"].get("against_M3_production_parts"))
+        rows = list(csv.DictReader(open(OUT / "convergence" / "two_point_ratio.csv")))
+        for pair in ("0.1 vs 0.05", "0.2 vs 0.1"):
+            for form in ("radial", "channel-aligned"):
+                v = [float(r["ratio"]) for r in rows if r["pair"] == pair and r["form"] == form
+                     and r["level_A"] not in ("scalar g",) and float(r["level_A"]) <= 3.5]
+                if v:
+                    print(f"  ratio {pair} {form}: max over levels <= 3.5 A = {max(v):.4f}")
+    if z:
+        e = z["expectation"]
+        print(f"zeopp: n={z['n_frameworks']} pairs={e['n_pairs']} volume median|rel|={e['volume']['median_abs_rel']:.5f} "
+              f"({e['volume']['verdict']}) area median|rel|={e['area']['median_abs_rel']:.5f} ({e['area']['verdict']}); "
+              f"accessibility disagreements {len(z['accessibility_disagreements'])}; worst5 {z['worst5']}")
+        if "seed_spread" in z:
+            s = z["seed_spread"]
+            print(f"  seed spread median vol {s['phi']['median']:.5f} area {s['area']['median']:.5f}; "
+                  f"ours vol {s['ours_phi']['median']:.5f} area {s['ours_area']['median']:.5f}")
+    if i:
+        for r in i.get("summary", []):
+            if r.get("n"):
+                print(f"invariance h={r['h_A']} {r['re-description']}: phi {r['phi']:.1e} area {r['area_rel']:.1e} "
+                      f"radial {r['radial']:.1e} axial {r['axial']:.1e} -> {r['verdict']}")
+    if k.get("median"):
+        for h, m in k["median"].items():
+            print(f"cost h={h}: median compute {m['compute_s']:.2f} s, peak {m['peak_rss_mb']:.0f} MB")
+
+
 def stage_tables():
     head, state = head_and_state()
     conv, conv_md = tables_convergence()
@@ -1634,7 +1672,8 @@ def stage_tables():
 
 STAGES = {"convergence-run": stage_convergence_run, "zeopp-run": stage_zeopp_run, "seed-run": stage_seed_run,
           "build-zeopp-seed": stage_build_zeopp_seed, "invariance-run": stage_invariance_run,
-          "cost-run": stage_cost_run, "cost-one": stage_cost_one, "tables": stage_tables}
+          "cost-run": stage_cost_run, "cost-one": stage_cost_one, "tables": stage_tables,
+          "headline": stage_headline}
 
 if __name__ == "__main__":
     if STAGE not in STAGES:
