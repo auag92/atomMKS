@@ -18,6 +18,7 @@ Stages that compute (resumable: a part whose file exists is skipped):
     convergence-run [--h=0.1]   zeopp-run   seed-run   invariance-run [--h=0.2]   cost-run
     build-zeopp-seed --seed=S   (a copy of Zeo++ 0.3 that differs only in its random seed; see below)
     area-reference              (table 1 diagnostic: dimer closed form, exact-geometry Monte Carlo)
+    delta-check                 (table 1 diagnostic: the area error at a finer grid and a narrower shell)
 Stages that read the parts and write the tables (no computation of features):
     tables     (convergence, zeopp, invariance, cost tables and README.md)
 Default OUT: <workspace>/data/derived/twopoint_validation_v1 (needs a clean atomMKS tree).
@@ -624,6 +625,34 @@ def stage_area_reference():
     atomic_write_text(d / "run.json", to_json(provenance_block(head, state, mc_seed=MC_SEED, per_atom=MC_PER_ATOM,
                                                               vol_points=MC_VOL)))
     log("area-reference done")
+
+
+def stage_delta_check():
+    """Diagnostic for table 1 (not a change of definition; §5.3 fixes delta = 0.2 Å): is atomMKS's area error
+    against the exact-geometry Monte Carlo a property of the grid (shrinks with h) or of the shell half-width delta?
+    The three largest positive and two largest negative atomMKS / MC - 1 of area_reference/mc_comparison.csv:
+    surface_area at (h 0.1, delta 0.2), (h 0.05, delta 0.2), (h 0.05, delta 0.1), and the extrapolation in delta
+    (4 A(0.1) - A(0.2)) / 3 that an error growing as delta^2 would allow."""
+    head, state = head_and_state()
+    d = OUT / "area_reference"
+    mc = list(csv.DictReader(open(d / "mc_comparison.csv")))
+    mc.sort(key=lambda r: float(r["atommks_vs_mc_area"]))
+    cases = [(r["framework"], float(r["level_A"]), float(r["mc_area_A2"]), float(r["mc_area_se_A2"]))
+             for r in mc[::-1][:3] + mc[:2]]
+    out = []
+    for fw, t, ref, se in cases:
+        atoms = read_quiet(P1_DIR / f"{fw}.cif")
+        row = {"framework": fw, "level_A": t, "mc_area_A2": ref, "mc_area_se_A2": se}
+        for h in (0.1, 0.05):
+            F, grid = distance_field(atoms, h, radii=CFG.radii, r_cut=CFG.r_cut, workers=1)
+            V = float(abs(np.linalg.det(np.asarray(grid.cell, float))))
+            for delta in ((0.2, 0.1) if h == 0.05 else (0.2,)):
+                row[f"area_h{h:g}_delta{delta:g}_A2"] = surface_area(F, t, delta) * V
+        row["extrapolated_A2"] = (4 * row["area_h0.05_delta0.1_A2"] - row["area_h0.05_delta0.2_A2"]) / 3
+        out.append(row)
+        log(f"  {fw} t={t}: MC {ref:.2f}; " + ", ".join(f"{k} {v:.2f}" for k, v in row.items() if k.startswith(("area_", "extra"))))
+    atomic_write_text(d / "delta_check.json", to_json({"rows": out, **provenance_block(head, state)}))
+    log("delta-check done")
 
 
 # --- table 2: invariance (§6.3.2) --------------------------------------------------------------------------
@@ -1517,8 +1546,9 @@ def tables_area_reference(rows):
         s.append(f"\n**(b) Exact-geometry Monte Carlo** on the {len(mc)} SQ-13 frameworks: area = Σ 4π(r_i + t)² × the "
                  f"share of {MC_PER_ATOM:,} uniform points on that sphere with F ≥ t (F evaluated off the grid by "
                  f"`geometry.PeriodicField`); volume = share of {MC_VOL:,} uniform points with F ≥ t. Seed {MC_SEED}. "
-                 f"Its standard error is at most {apct(res['mc_area_se_rel_max'], 3)} of the area (and "
-                 "sqrt(p(1 − p)/N) for the volume), far below Zeo++'s. Pairs with phi_t ≥ 0.01.\n\n")
+                 f"Its standard error is at most {apct(res['mc_area_se_rel_max'], 3)} of the area (25 times Zeo++'s "
+                 "samples per atom, so a fifth of Zeo++'s error on the same pair; 20 times its volume points). "
+                 "Pairs with phi_t ≥ 0.01.\n\n")
         out = []
         for t, st in stats.items():
             if not st["atommks_vs_mc_area"].get("n"):
@@ -1531,6 +1561,26 @@ def tables_area_reference(rows):
         s.append(md_table(["t (Å)", "pairs", "atomMKS area vs MC, median", "range", "Zeo++ area vs MC, median |·|",
                            "atomMKS volume vs MC, median", "range", "Zeo++ volume vs MC, median |·|"], out))
         s.append("\nPer pair: `area_reference/mc_comparison.csv`.\n")
+    if (d / "delta_check.json").exists():
+        dc = json.loads((d / "delta_check.json").read_text())["rows"]
+        res["delta_check"] = dc
+        s.append("\n**(c) Grid or shell?** For the three largest positive and two largest negative differences from the "
+                 "Monte Carlo: the area at δ = 0.2 Å (the fixed definition) on a grid twice as fine, at δ = 0.1 Å, and "
+                 "the extrapolation (4 A(δ = 0.1) − A(δ = 0.2)) / 3 that an error growing as δ² allows. Diagnostic "
+                 "only; δ is fixed by §5.3.\n\n")
+        def rel(v, r):
+            return pct(v / r["mc_area_A2"] - 1)
+        s.append(md_table(["framework", "t (Å)", "MC (Å²)", "h 0.1, δ 0.2", "h 0.05, δ 0.2", "h 0.05, δ 0.1",
+                           "extrapolated in δ"],
+                          [[r["framework"], f"{r['level_A']:g}", f"{r['mc_area_A2']:.2f} ± {r['mc_area_se_A2']:.2f}",
+                            rel(r["area_h0.1_delta0.2_A2"], r), rel(r["area_h0.05_delta0.2_A2"], r),
+                            rel(r["area_h0.05_delta0.1_A2"], r), rel(r["extrapolated_A2"], r)] for r in dc]))
+        s.append("\nAt δ = 0.2 the error does not change when the grid is halved; halving δ divides it by about four. "
+                 "The error is the shell's own (surface geometry within δ of the level: sharp creases between "
+                 "overlapping atom spheres at t = 0 read low, ridges of F and small curved features at t > 0 read "
+                 "high), of order δ², not discretisation.\n" if all(
+                     abs(r["area_h0.05_delta0.2_A2"] / r["area_h0.1_delta0.2_A2"] - 1) < 0.005 for r in dc)
+                 else "\nRead the rows case by case.\n")
     if d.exists():
         atomic_write_text(d / "summary.json", to_json(res))
     return res, "".join(s)
@@ -1837,7 +1887,7 @@ def write_readme(head, state, conv, zres, ires, cres, conv_md, z_md, i_md, c_md)
         "$S convergence-run --h=0.1; $S convergence-run --h=0.05; $S convergence-run --h=0.2   # ~2 h\n"
         f"$S build-zeopp-seed --seed={SEED_B}; $S zeopp-run; $S seed-run                        # ~1 h\n"
         "$S seed-run --extra=W --only=W; $S seed-run --scale=10 --extra=W --only=W   # W = the worst five, comma-separated\n"
-        "$S area-reference                                                               # table 1 diagnostic\n"
+        "$S area-reference; $S delta-check                                               # table 1 diagnostics\n"
         "$S invariance-run --h=0.2; $S invariance-run --h=0.1                                  # ~1.5 h\n"
         "$S cost-run                     # quiet machine only\n$S tables                       # reads the parts\n```\n",
     ]
@@ -1897,7 +1947,7 @@ def stage_tables():
 STAGES = {"convergence-run": stage_convergence_run, "zeopp-run": stage_zeopp_run, "seed-run": stage_seed_run,
           "build-zeopp-seed": stage_build_zeopp_seed, "invariance-run": stage_invariance_run,
           "cost-run": stage_cost_run, "cost-one": stage_cost_one, "tables": stage_tables,
-          "area-reference": stage_area_reference,
+          "area-reference": stage_area_reference, "delta-check": stage_delta_check,
           "headline": stage_headline}
 
 if __name__ == "__main__":
