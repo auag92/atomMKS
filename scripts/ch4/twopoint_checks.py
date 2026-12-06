@@ -1277,6 +1277,11 @@ def tables_zeopp():
             row["rel_acc_area"] = a["acc_area_A2"] / z["asa"] - 1 if z["asa"] > 0 else float("nan")
             row["rel_slope_vs_area"] = (a["slope_area_A2"] / a["area_A2"] - 1
                                         if a["slope_area_A2"] is not None and a["area_A2"] > 0 else float("nan"))
+            # Zeo++'s volume fraction is a binomial estimate from Z_NVOL points: its standard error, and the
+            # difference in units of it (if the grid value were exact, about N(0, 1))
+            se = np.sqrt(zp * (1 - zp) / Z_NVOL) if 0 < zp < 1 else float("nan")
+            row["zeopp_phi_se"] = se
+            row["z_phi"] = (a["phi"] - zp) / se if se > 0 else float("nan")
             row["unreached_share"] = a["unreached_A2"] / a["area_A2"] if a["area_A2"] > 0 else float("nan")
             row["rel_area_without_unreached"] = ((a["area_A2"] - a["unreached_A2"]) / za - 1 if za > 0
                                                  else float("nan"))
@@ -1309,6 +1314,11 @@ def tables_zeopp():
         w = sorted([r for r in E if np.isfinite(r[key])], key=lambda r: -abs(r[key]))[:5]
         worst[key] = w
     res["worst5"] = {k: [(r["framework"], r["level_A"], r[k]) for r in v] for k, v in worst.items()}
+    z = np.array([r["z_phi"] for r in E if np.isfinite(r["z_phi"])])
+    res["volume_z"] = {"n": int(z.size), "median_abs": float(np.median(np.abs(z))), "mean": float(z.mean()),
+                       "share_abs_lt_2": float(np.mean(np.abs(z) < 2)), "share_abs_lt_3": float(np.mean(np.abs(z) < 3)),
+                       "max_abs": float(np.abs(z).max()), "note": "pure binomial noise: median |z| 0.674, 95.4% < 2, "
+                                                                  "99.7% < 3"}
     # thin levels: no expectation
     res["thin"] = {"n": len(T_), "both_zero_phi": sum(r["phi"] == 0 and r["zeopp_phi"] == 0 for r in T_),
                    "atommks_zero_zeopp_not": sum(r["phi"] == 0 and r["zeopp_phi"] > 0 for r in T_),
@@ -1364,6 +1374,13 @@ def zeopp_md(res, rows, E, worst):
     s.append(md_table(["quantity", "pairs (phi ≥ 0.01)", "median \\|rel. diff.\\|", "expectation", "verdict"], [
         ["volume fraction", e["n_pairs"], apct(e["volume"]["median_abs_rel"], 3), "≤ 2%", e["volume"]["verdict"]],
         ["surface area", e["n_pairs"], apct(e["area"]["median_abs_rel"], 3), "≤ 3%", e["area"]["verdict"]]]))
+    vz = res.get("volume_z", {})
+    if vz:
+        s.append(f"\n**Is the volume difference Zeo++'s sampling noise?** Zeo++'s volume fraction is a binomial "
+                 f"estimate from {Z_NVOL} points, so each difference can be put in units of its standard error "
+                 f"sqrt(p(1 − p)/{Z_NVOL}). Over the {vz['n']} pairs: median |z| {vz['median_abs']:.2f}, mean z "
+                 f"{vz['mean']:+.2f}, {100 * vz['share_abs_lt_2']:.1f}% within 2 and {100 * vz['share_abs_lt_3']:.1f}% "
+                 f"within 3, largest {vz['max_abs']:.1f} (pure sampling noise: 0.67, 95.4%, 99.7%).\n")
     s.append("\n### Full distribution of the signed relative difference (pairs with phi_t ≥ 0.01)\n\n")
     hdr = ["quantity", "t (Å)", "n", "min", "5%", "25%", "median", "75%", "95%", "max", "median \\|·\\|"]
     out = []
