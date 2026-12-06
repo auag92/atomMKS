@@ -131,10 +131,13 @@ def _forms(F, grid, u):
 def _tp5_cases():
     cases = [("sphere cubic", *sphere_field("cubic", tuple(LATTICE_POSITION), 0.2), np.array([1.0, 2.0, 3.0])),
              ("sphere sheared", *sphere_field("sheared", tuple(LATTICE_POSITION), 0.2), np.array([1.0, 2.0, 3.0]))]
-    if wang_available():
-        for sid in ("h8001310", "h8001386"):
-            F, grid = wang_field(sid, 0.2)
-            cases.append((sid, F, grid, _u(sid, grid)))
+    # §6.2 asks for one Wang structure: without the Wang data the test fails, it does not pass on the spheres alone
+    if not wang_available():
+        pytest.fail("TP5 needs a Wang structure (work order §6.2), and the Wang structures or descriptor table "
+                    "were not found")
+    for sid in ("h8001310", "h8001386"):
+        F, grid = wang_field(sid, 0.2)
+        cases.append((sid, F, grid, _u(sid, grid)))
     return cases
 
 
