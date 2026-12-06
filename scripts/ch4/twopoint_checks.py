@@ -1870,7 +1870,9 @@ def invariance_md(res, summary, disc):
 def stage_runs():
     """The provenance block of every computing stage that has run."""
     out = {}
-    for p in sorted(OUT.glob("*/run.json")) + sorted(OUT.glob("*/h*/run.json")) + sorted(OUT.glob("zeopp/seed_*.json")):
+    extra = [OUT / "area_reference" / "dimer.json", OUT / "area_reference" / "delta_check.json"]
+    for p in (sorted(OUT.glob("*/run.json")) + sorted(OUT.glob("*/h*/run.json")) + sorted(OUT.glob("zeopp/seed_*.json"))
+              + [x for x in extra if x.exists()]):
         try:
             r = json.loads(p.read_text())
         except Exception:
@@ -1892,7 +1894,7 @@ def write_readme(head, state, conv, zres, ires, cres, conv_md, z_md, i_md, c_md)
         "and surface area, computed straight from the distance field, §5.3) and the two-point statistics (§5.4, "
         "§5.5) checked against Zeo++, under re-description, against grid spacing, and for cost. Each table states "
         "the expectation of §6.3 and is marked **met** or **missed**; a miss is reported, not tuned away. "
-        "No file holding a diffusion or adsorption value was opened and no model was fitted.\n",
+        "No file holding a diffusion or adsorption value was opened and no model was fitted.\n\n",
         "## Verdicts\n\n",
         md_table(["table", "expectation (§6.3)", "result"], [
             ["1 Zeo++, volume", "median \\|rel. diff.\\| ≤ 2% (phi_t ≥ 0.01)",
@@ -1929,7 +1931,12 @@ def write_readme(head, state, conv, zres, ires, cres, conv_md, z_md, i_md, c_md)
                  [[k, v.get("stage") or ("seed build" if v.get("seed") else ""), (v.get("git_head") or "")[:7],
                    v.get("working_tree") or "", v.get("date_utc") or "", v.get("h_A") or ""]
                   for k, v in runs.items()]),
-        "\n", conv_md, "\n", z_md, "\n", i_md, "\n", c_md,
+        "\nThe compute functions are unchanged (equal ASTs) between the commit each stage ran from and the commit the "
+        "tables were written from; later commits changed table code only "
+        "(`scratch/mks_phase1_2026-12-06/m2_compute_code_identity.py`). The Monte Carlo parts and `dimer.json` of "
+        "`area_reference/` were computed by a run at `4c9c08b` (log `scratch/mks_phase1_2026-12-06/m2_area_reference.log`); "
+        "the queue's later `area-reference` call at `7a19eaa` found them and skipped, and rewrote `run.json`.\n",
+        "\n", z_md, "\n", i_md, "\n", conv_md, "\n", c_md,
         "\n## Files\n\n",
         md_table(["path", "content"], [
             ["`convergence/sample_ids.txt`", "the 240 ids (planner's seed), in sample order; the first 24 are the "
