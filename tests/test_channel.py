@@ -251,6 +251,37 @@ def test_describe_blocked_structure_reports_none():
     assert json.loads(json.dumps(d)) == d
 
 
+def test_describe_flags_the_distance_cap(tmp_path):
+    """One atom in a 30 Å cube: F is clamped at r_cut - r = 10.65 Å, so LCD and PLD come out as 21.3 Å. That is a
+    lower bound and must be flagged. With r_cut = 40 Å the same structure gives the exact values and no flag."""
+    a = 30.0
+    at = ase.Atoms("Si", positions=[[0, 0, 0]], cell=[a, a, a], pbc=True)
+    cap = CFG.r_cut - RADII["Si"]
+    d = describe(at, "bulk", h=0.5)
+    assert d["lcd"] == pytest.approx(2 * cap, abs=1e-4) and d["pld"] == pytest.approx(2 * cap, abs=1e-4)
+    assert [f for f in d["flags"] if f.startswith("r_cut:")] == d["flags"] and len(d["flags"]) == 1
+    assert f"{2 * cap:.2f}" in d["flags"][0]
+
+    text = Path(CFG.path).read_text()
+    assert text.count("r_cut_A = 12.0") == 1
+    wide = tmp_path / "wide.toml"
+    wide.write_text(text.replace("r_cut_A = 12.0", "r_cut_A = 40.0"))
+    d = describe(at, "bulk", h=0.5, cfg=ch4_config.load(wide))
+    assert d["lcd"] == pytest.approx(2 * (a * np.sqrt(3) / 2 - RADII["Si"]), abs=1e-3)
+    assert d["pld"] == pytest.approx(2 * (a / np.sqrt(2) - RADII["Si"]), abs=1e-3)
+    assert d["flags"] == []
+
+
+def test_describe_slab_vacuum_does_not_raise_the_cap_flag():
+    """A slab in 40 Å of vacuum: F reaches the cap in the vacuum, but no reported diameter does, so no flag."""
+    c = 2 * A + 2 * 1.35 + 40.0
+    at = ase.Atoms("Si3", positions=[[0, 0, k * A] for k in range(3)], cell=[A, A, c], pbc=True)
+    F, _ = distance_field(at, 0.2, radii=RADII, r_cut=CFG.r_cut)
+    assert F.max() == pytest.approx(CFG.r_cut - RADII["Si"], abs=1e-4)  # the cap is reached somewhere in the cell
+    d = describe(at, "slab", h=0.2)
+    assert d["pld_through"] == pytest.approx(PLD_SC, abs=1e-3) and d["flags"] == []
+
+
 @pytest.mark.slow
 def test_describe_real_bulk_and_slab():
     d = describe(read_iza("MFI"), "bulk", input_path=IZA_DIR / "MFI.cif")

@@ -20,6 +20,10 @@ Keys (spec §4.5 table):
 "No channel" is None (JSON null), never a number. Diameters and radii are in Å; profile values are
 radii F (Å), not diameters. Surface area is left out (spec §4.5). Grid-only diameters, refinement
 flags and per-stage timings are recorded beside the descriptors for diagnosis.
+
+`flags` lists anything that makes a value suspect; it is empty for a clean run. One of them, "r_cut: ...",
+means the distance field reached its cap (r_cut minus the largest radius, 10.65 Å by default), so the pore
+is wider than the code can see and the diameters equal to twice the cap are lower bounds (`cap_flag`).
 """
 
 import functools
@@ -42,6 +46,7 @@ from .slab import lcd_slab, prepare_slab, voxel_heights
 
 PKG = Path(__file__).resolve().parents[1]
 DIGITS = 5  # decimals kept for diameters (Å)
+CAP_TOL = 1e-4  # Å: a diameter this close to twice the field's cap counts as capped (F is stored as float32)
 
 
 @functools.cache
@@ -90,6 +95,20 @@ def distance_histogram(F, edges, layers=None):
     return {"edges_A": [float(edges[0]), float(edges[-1])], "bin_A": float(edges[1] - edges[0]),
             "fractions": [float(f"{x:.6g}") for x in frac], "n_voxels": int(vals.size),
             "overflow_fraction": float(f"{(vals >= edges[-1]).sum() / max(vals.size, 1):.6g}")}
+
+
+def cap_flag(atoms, radii, r_cut, largest):
+    """The flag to raise when `largest`, the largest included-sphere diameter (Å), sits at the field's cap, else None.
+
+    F is clamped at r_cut - max radius (geometry.PeriodicField.cap). A free-sphere diameter never exceeds the
+    included-sphere diameter, so checking that one covers both, and a free-sphere diameter below the cap is
+    still exact. In a slab, `largest` is lcd_slab: the vacuum may reach the cap without affecting any result.
+    """
+    cap = 2.0 * (r_cut - max(radii[s] for s in set(atoms.get_chemical_symbols())))
+    if largest < cap - CAP_TOL:
+        return None
+    return (f"r_cut: distance field capped, diameters of {cap:.2f} Å are lower bounds "
+            f"(r_cut_A = {r_cut:g}, raise it in the config)")
 
 
 class _Timer:
@@ -188,6 +207,9 @@ def describe(atoms, kind="bulk", h=None, cfg=None, input_path=None, workers=None
                     "best_axis": "c", "thickness": _r(sinfo.thickness), "vacuum_before": _r(sinfo.free_vacuum_before),
                     "padded": sinfo.padded, "slab_info": {k: (_r(v) if isinstance(v, float) else v)
                                                           for k, v in sinfo.as_dict().items()}})
+    capped = cap_flag(atoms, radii, r_cut, L)
+    if capped:
+        flags.append(capped)
     flags += list(info.get("flags", []))
     with T("accessible"):
         out["accessible_fraction"] = {f"{r:.1f}": round(accessible_fraction(F, grid.pbc, r, layers), 6)
