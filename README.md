@@ -1,123 +1,124 @@
-## Table of contents
-* [General info](#general-info)
-* [Dependencies](#dependencies)
-* [Setup](#setup)
-* [Usage](#usage)
-* [Status](#status)
-* [References](#references)
-* [Issues](#issues)
+# atomMKS
 
+atomMKS measures the pores of nanoporous crystals such as zeolites, and of slabs cut from them. Give it a structure
+with any cell shape and it returns:
 
-## General info
-atomMKS is a tool for the analytics of porous molecular structures.
+- the largest sphere that fits inside (LCD, included-sphere diameter);
+- the largest sphere that can pass through, along each axis (PLD, free-sphere diameter);
+- the share of the cell a probe can reach;
+- the widest channel: its radius profile and tortuosity;
+- volume fraction, surface area and two-point statistics of the pore space, through separate functions.
 
-The Molecular Structure of DDR: ![DDR Structure](./images/DDR_structure.gif)
+| DDR framework | Pore space open to a 1.5 Å probe |
+|---|---|
+| ![DDR structure](./images/DDR_structure.gif) | ![Pore space accessible to a 1.5 Å probe](./images/DDR_pore_cleaned.gif) |
 
-The pore region of DDR embedded within the molecular structure. ![All Admissible Pore Structure](./images/DDR_pore_all.gif)
+## Install
 
-The pore region of DDR accessible by a 1.5A radius probe is visualized as below: ![Accessible Structure](./images/DDR_pore_cleaned.gif)
-
-The skeleton of the pore structure overlayed on the pore volume is visualized as below: ![Accessible Path Structure](./images/DDR_skeleton_pore.gif)
-
-The shortest paths for the probe through the pore structure are visualized as below: ![shortest paths](./images/DDR_graph.gif)
-
-
-## Dependencies
-Project is created with:
-* ase==3.23.0
-* scikit-image==0.24.0
-* scipy==1.14.1
-* numpy==1.26.4
-* numba==0.60.0
-* torch==2.5.0
-* toolz==1.0.0
-
-
-## Setup
-To run this project, install it locally using conda:
+You need Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). From the root of the repository:
 
 ```
-$ cd ../<project_directory>
-$ conda create -n atom python=3.10
-$ conda activate atom
-$ pip install -r requirements.txt
-$ pip install atommks
-```
-Conda is a package and environment manager bundled with anaconda python distribution.
-See, [https://www.continuum.io/downloads](https://www.continuum.io/downloads) for more details on installing and using Conda.  
-
-**Windows Users** need to install visual studio build tools, in order to the compile c/c++ files assosciated with some of the dependencies.
-
-
-## Usage
-Refer to the [jupyter notebook](./tutorial/tutorial_atomMKS.ipynb) in the doc folder.
-
-
-We provide two scripts to analyze structure files in bulk
-
-#### 1. Generate and save grid-representations to disc for a list of CIF files
-
-```
-Usage: gen_gridStructures.py [OPTIONS]
-
-  Command-line tool to process structures in CIF format with parallel
-  processing. # noqa: E501
-
-Options:
-  -i, --input-dir PATH     Input directory containing CIF files.  [required]
-  -o, --output-dir TEXT    Output directory to save processed files.
-                           [required]
-  -l, --len-pixel INTEGER  Length of pixel grid (default is 10).
-  -r, --rep TEXT           Repeat the structure (default is "1,1,1").
-  -p, --processes INTEGER  Number of parallel processes to use (default is 1).
-  --help                   Show this message and exit.
+uv sync
+uv run pytest
 ```
 
-#### 2. Used the saved grid-representations from prior set to compute and save pore characteristics
+`uv run pytest` runs the fast tests. The long validation runs are separate: `uv run pytest -m slow`.
 
-```
-Usage: gen_poreMetrics.py [OPTIONS]
+Without uv, use an editable install: `pip install -e .`. A normal `pip install .` leaves out the `config/` folder,
+and `describe()` then fails because it cannot find its settings.
 
-  Command-line tool to process MAT files for pore structure analysis.
+## Use
 
-Options:
-  -i, --input-folder PATH   Input folder containing MAT files.  [required]
-  -o, --output-folder PATH  Output folder to save processed files.  [required]
-  -r, --r-probe FLOAT       Probe radius (default is 1.0).
-  -l, --len-pixel INTEGER   Number of voxels per angstrom (default is 10).
-  -p, --processes INTEGER   Number of parallel processes (default is 2).
-  --help                    Show this message and exit.
-```
+```python
+from ase.io import read
+from atommks.descriptors import describe
 
-## Status
-atomMKS is currently under active development.
+atoms = read("datasets/iza_zeolites/DDR.cif")
+d = describe(atoms, kind="bulk")
 
-
-## References
-[EDT](https://github.com/seung-lab/euclidean-distance-transform-3d/)  
-[scikit-image](https://scikit-image.org/)  
-
-
-## Issues
-
-Please send questions and issues about installation and usage of PyMKS to [apaar92@gmail.com](mailto:apaar92@gmail.com)
-
-
-## Lint instructions
-
-```
-black --line-length 79 .
-isort .
-flake8 .
+d["lcd"]                             # 7.6043   largest included sphere (Å)
+d["pld_a"], d["pld_b"], d["pld_c"]   # 3.58572, 3.58572, 2.57107   free sphere along a, b, c (Å)
+d["best_axis"]                       # "a"
+d["channel"]["tortuosity"]           # 1.1339
+d["accessible_fraction"]["1.5"]      # 0.077292   share of the cell open to a 1.5 Å probe
+d["flags"]                           # []   anything listed here makes a value suspect
 ```
 
+- **Slabs:** use `kind="slab"`. The slab must lie in the plane of a and b, with the vacuum along c. The results are
+  then `lcd_slab`, `pld_through` (the free sphere through the slab) and `thickness`.
+- **No channel** is reported as `None`, never as a number.
+- **All output keys** are listed at the top of [descriptors.py](atommks/descriptors.py).
 
-## Docker set-up
+Volume fraction and surface area come from the distance field directly:
+
+```python
+from atommks.geometry import distance_field
+from atommks.measures import surface_area, volume_fraction
+
+F, grid = distance_field(atoms, h=0.1)
+volume_fraction(F, 0.0)   # 0.603   share of the cell outside the atoms
+surface_area(F, 0.0)      # 0.563   Å² per Å³
+```
+
+## Settings and limits
+
+The defaults are in [config/ch4_validation.toml](config/ch4_validation.toml). To change them, copy the file, edit the
+copy and pass it in:
+
+```python
+from atommks import ch4_config
+
+cfg = ch4_config.load("my_settings.toml")
+d = describe(atoms, cfg=cfg)
+```
+
+- **Elements.** Only Si, O (1.35 Å) and H (1.20 Å) have radii. Any other element raises a `KeyError`; add it to
+  `radii_A`.
+- **Very wide pores.** Distances are searched up to `r_cut_A` (12 Å), so by default no diameter above 21.3 Å can be
+  measured. `describe()` adds a flag starting with `r_cut:` when a structure reaches this limit. The diameters equal to
+  the limit are then lower bounds; raise `r_cut_A` and run again.
+- **Grid spacing.** The default is 0.1 Å. Keep it for structures other than zeolites: at 0.2 Å, some metal-organic
+  frameworks came out up to 0.15 Å too narrow.
+
+## How it works
+
+Everything is read from one periodic distance field: at each grid point, the distance to the nearest atom surface.
+
+| Module | What it does |
+|---|---|
+| [geometry.py](atommks/geometry.py) | Distance field for any cell shape; largest included sphere |
+| [percolation.py](atommks/percolation.py) | Tests whether a pore really runs through the periodic crystal |
+| [bottleneck.py](atommks/bottleneck.py) | Free-sphere diameters, solved exactly at each window instead of read off the grid |
+| [channel.py](atommks/channel.py) | Widest channel: path, radius profile, tortuosity |
+| [slab.py](atommks/slab.py) | Finds the slab and its vacuum; through-slab diameter |
+| [descriptors.py](atommks/descriptors.py) | `describe()`, which runs all of the above |
+| [measures.py](atommks/measures.py) | Volume fraction, surface area, accessible surface area |
+| [twopoint.py](atommks/twopoint.py) | Two-point statistics of the pore space |
+
+**Validation.** On the 231 zeolite frameworks in `datasets/iza_zeolites`, the free-sphere diameters agree with
+[Zeo++](http://www.zeoplusplus.org/) 0.3 within 0.15 Å on all 693 axes, and within 0.01 Å on 687 of them (0.1 Å grid,
+same radii). The refinement method was developed on these same frameworks.
+
+The scripts in `scripts/ch4/` produced the validation and analysis runs. They are kept as a record: most of them read
+data that is not in this repository.
+
+## The 2024 version
+
+`porosity.py`, `grid_generator.py` and `helpers.py` are the original code, kept unchanged so that old and new results
+can be compared. **Don't use them for new work.** They assume a box-shaped cell, and they have two known faults: a fully
+blocked structure is given a pore diameter of about 1 Å, and a fully open one is reported as not connected.
+
+Their command-line scripts still start with the extra packages installed:
 
 ```
-docker network create nanoporous-network
-# start the service
-./start_db_service.sh
-stop the service
-./stop_db_service.sh
+uv run --extra legacy --with click python scripts/gen_gridStructures.py --help
+uv run --extra legacy --with click python scripts/gen_poreMetrics.py --help
 ```
+
+The [tutorial notebook](./tutorial/tutorial_atomMKS.ipynb), the database service (`apps/`, `Dockerfile`) and the web
+interface (`ui_service/`) also belong to that version. The Docker image no longer builds from the current code, because it
+uses Python 3.10. Commit `02f2c51` is the last one before the rewrite.
+
+## Contact and licence
+
+Questions and issues: [apaar92@gmail.com](mailto:apaar92@gmail.com). Released under the [MIT licence](LICENSE).
