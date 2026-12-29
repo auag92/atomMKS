@@ -105,6 +105,14 @@ same radii). The refinement method was developed on these same frameworks.
 The scripts in `scripts/ch4/` produced the validation and analysis runs. They are kept as a record: most of them read
 data that is not in this repository.
 
+## Nanoporous MKS benchmark studies
+
+Four end-to-end structure–property studies evaluating `atomMKS` two-point statistics, 3D Lennard-Jones potential energy
+surfaces, and periodic winding-vector PES percolation across 8,805 COFs, MOFs, and 2D nanoporous graphene slabs live in
+[studies/nanoporous_mks/](studies/nanoporous_mks/) (full illustrated report in
+[studies/nanoporous_mks/REPORT.md](studies/nanoporous_mks/REPORT.md), executed notebooks in
+`studies/nanoporous_mks/notebooks/`).
+
 ## The 2024 version
 
 `porosity.py`, `grid_generator.py` and `helpers.py` are the original code, kept unchanged so that old and new results
