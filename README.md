@@ -24,6 +24,9 @@ uv run pytest
 
 `uv run pytest` runs the fast tests. The long validation runs are separate: `uv run pytest -m slow`.
 
+A few tests need structures that are not in this repository. Without them, most are skipped and one,
+`test_TP5_supercell_by_tiling`, fails on purpose, so that a missing check is not mistaken for a pass.
+
 Without uv, use an editable install: `pip install -e .`. A normal `pip install .` leaves out the `config/` folder,
 and `describe()` then fails because it cannot find its settings.
 
