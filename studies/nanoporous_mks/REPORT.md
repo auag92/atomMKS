@@ -2,7 +2,7 @@
 
 **Date:** December 29, 2026  
 **Codebase & Package:** `atomMKS` (`branch: thesis/ch4-validation`)  
-**Companion Notebooks:** [03_cof_gas_uptake_mks.ipynb](./notebooks/03_cof_gas_uptake_mks.ipynb) · [04_cof_thermal_conductivity_mks.ipynb](./notebooks/04_cof_thermal_conductivity_mks.ipynb) · [05_mof_xe_diffusion_mks.ipynb](./notebooks/05_mof_xe_diffusion_mks.ipynb) · [06_npg_bandgap_slab_mks.ipynb](./notebooks/06_npg_bandgap_slab_mks.ipynb)  
+**Companion Notebooks:** [03_cof_gas_uptake_mks.ipynb](./notebooks/03_cof_gas_uptake_mks.ipynb) · [04_cof_thermal_conductivity_mks.ipynb](./notebooks/04_cof_thermal_conductivity_mks.ipynb) · [05_mof_xe_diffusion_mks.ipynb](./notebooks/05_mof_xe_diffusion_mks.ipynb) · [06_npg_bandgap_slab_mks.ipynb](./notebooks/06_npg_bandgap_slab_mks.ipynb) · [07_mks_attribution_shapley.ipynb](./notebooks/07_mks_attribution_shapley.ipynb)  
 **Aggregated Results & Audits:** [`results/`](./results/) · **Reproducible Pipeline:** [`code/`](./code/)
 
 ---
@@ -289,7 +289,56 @@ Each of the 461 unique 2D nanoporous graphene (NPG) templates appears twice in `
 
 ---
 
-## 7. Unifying Scientific Synthesis & Design Rules for Nanoporous MKS
+## 7. Multi-Framework Attribution Analysis — Decomposing Local Physics vs. Two-Point MKS
+
+*Notebook:* [`notebooks/07_mks_attribution_shapley.ipynb`](./notebooks/07_mks_attribution_shapley.ipynb) · *Script:* [`code/study5_attribution.py`](./code/study5_attribution.py)
+
+When two-point statistics ($T$) are combined with local physics-informed descriptors ($L$), single-model SHAP alone is distorted by block collinearity (e.g., 2PS PC1 correlates strongly with porosity/density). We therefore decompose attributions across all four studies using four complementary frameworks evaluated strictly on locked grouped test sets with train-only PCA inside every coalition:
+
+1. **Exact $2^K$ Coalition Refit Shapley** (all 16 or 32 coalitions, zero Monte Carlo error) on physical locked-test **MAE and MSE reduction**.
+2. **Exact 2-Way Unique / Redundant / Synergistic (URS) Communality Decomposition** separating irreplaceable leave-one-block-out contribution ($U_L, U_T$) from shared/collinear overlap ($R$).
+3. **Orthogonalized Residual Projection ($X_T^{\perp L} \to r_L$) + Lag-Space Spectral Back-Projection** removing 100% of linear overlap with $L$ via train-only Ridge projection, measuring the residual variance of Local Physics recovered strictly by orthogonal 2PS, and back-projecting weights through train-only PCA loadings into Ångström lag $r$.
+4. **Instance-Level Exact TreeSHAP (`XGBoost` `pred_contribs`) & Closed-Form Linear SHAP (`Ridge`)** stratified across physical regimes (pressure, pore size, $\kappa$ regime, NPG family).
+
+### 7.1 Cross-Study Attribution Table (Locked Test, Physical MAE / MSE Reduction)
+
+| Study & Key Model | Full Error | **Local Physics** Shapley | **Two-Point MKS** Shapley | Unique Local ($U_L$) | Shared Overlap ($R$) | **Unique 2PS ($U_T$)** | Orth. $X_T^{\perp L}$ Resid $R^2$ (MAE Drop) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **S1: $\text{CH}_4$ 1 bar (PureGeom, Ridge)** | `0.058 dex` | `39.3%` | **`60.7%`** | `+9.4%` | `60.0%` | **`+30.7%`** | **`47.8%`** (`+38.8%`) |
+| **S1: $\text{CO}_2$ 1 bar (PureGeom, Ridge)** | `0.082 dex` | `43.4%` | **`56.6%`** | `+7.9%` | `71.1%` | **`+21.0%`** | **`51.7%`** (`+26.3%`) |
+| **S1: $\text{CH}_4$ 0.1 bar (+PES, Ridge)** | `0.0057 dex` | **`65.5%`** *(PES 1-pt `52.7%`)* | `34.5%` | `+25.7%` | `74.4%` | `−0.1%` | — |
+| **S1: $\text{CH}_4$ 1 bar (+PES, Ridge)** | `0.0075 dex` | **`63.1%`** *(PES 1-pt `48.8%`)* | `36.9%` | `+21.3%` | `78.2%` | `+0.5%` | `−5.5%` (`−2.6%`) |
+| **S1: $\text{CH}_4$ 10 bar (+PES, Ridge)** | `0.0120 dex` | `59.2%` *(PES 1-pt `41.5%`)* | **`40.8%`** *(PES-2PS `19.0%`)* | `+18.2%` | `78.8%` | **`+3.0%`** *(PES-2PS `+3.6%`)* | **`31.1%`** (**`+27.2%`**) |
+| **S1: $\text{CO}_2$ 1 bar (+PES, Ridge)** | `0.0598 dex` | `56.1%` | **`43.9%`** | `+16.0%` | `81.8%` | **`+2.2%`** | `9.6%` (`+3.6%`) |
+| **S1: $\text{CO}_2$ 10 bar (+PES, Ridge)** | `0.0347 dex` | `54.3%` | **`45.7%`** | `+14.4%` | `84.0%` | `+1.6%` | `−36.3%` *(XGB `+5.1%`)* |
+| **S2: 2D COF $\kappa$ (Ridge)** | `0.111 W/(m·K)` | `57.3%` | **`42.8%`** *(Iso `29.5%`, Harm `13.3%`)* | `+21.9%` | `67.5%` | **`+10.6%`** | **`34.0%`** (**`+16.1%`**) |
+| **S2: 2D COF $\kappa$ (XGBoost)** | `0.090 W/(m·K)` | `54.5%` | `45.6%` | `+8.2%` | **`93.3%`** | `−1.5%` | `1.9%` (`+1.7%`) |
+| **S3: MOF Xe Standalone (XGB, MSE%)** | `0.258 RMSE` | **`65.1%`** *(PES Perc `32.6%`, Geom `32.5%`)* | **`34.9%`** *(PES-2PS `19.4%`, Geom `15.5%`)* | `+37.7%` *(MAE)* | `61.9%` | `+0.4%` | — |
+| **S3: MOF Xe SOTA Fusion (XGB, MSE%)** | `0.226 RMSE` | **`70.1%`** *(Geom `25.0%`, `atomMKS` Perc **`24.5%`**, GrAED `20.6%`)* | **`29.9%`** *(PES-2PS `16.4%`, Geom `13.5%`)* | `+39.8%` *(MAE)* | `60.0%` | `+0.3%` | `3.0%` *(Ridge **`12.6%`**, `+5.9%`)* |
+| **S4: NPG Phonon $C_V$ (Ridge)** | `0.00085 k_B/at` | `45.1%` | **`54.9%`** *(Rad `30.3%`, Harm `24.6%`)* | `+4.1%` | `86.2%` | **`+9.7%`** | **`36.7%`** (**`+34.1%`**) |
+| **S4: NPG Phonon $\omega_{\text{rms}}$ (Ridge)** | `0.0268 THz` | `51.3%` | **`48.7%`** | `+1.3%` | `97.9%` | `+0.8%` | **`75.4%`** (**`+46.1%`**) |
+| **S4: NPG Band Gap $E_g$ (SVR)** | `0.1249 eV` | `35.3%` | **`64.7%`** *(Rad `35.4%`, Harm `29.3%`)* | `+0.7%` | `73.1%` | **`+26.2%`** | `34.0%` *(Ridge `+25.7%`)* |
+| **S4: NPG Band Gap $E_g$ (XGBoost)** | `0.1436 eV` | **`57.3%`** *(Strain/Width `35.9%`)* | `42.7%` | **`+8.7%`** | `100.6%` | `−9.3%` *(dilution)* | `3.2%` (`+2.4%`) |
+
+![Cross-Study Exact Coalition Shapley and URS Decomposition](./figures/study5_fig1_shapley_urs.png)
+
+### 7.2 Key Mechanistic Attribution Findings
+
+- **Statistical-mechanics pressure scaling & lag localization (Study 1):** As $\text{CH}_4$ pressure rises `0.1 → 1 → 10 bar`, `PES_1pt`'s exact Shapley share drops (`52.7% → 48.8% → 41.5%`) while Two-Point MKS rises (`34.5% → 36.9% → 40.8%`) and `PES_2PS`'s unique irreplaceable share jumps **12$\times$** (`+0.3% → +3.6%`, orthogonal $R^2_{\text{resid}} = 0.311$, cutting remaining MAE by `27.2%`). In tight micropores (`< 8 Å`), `PES_2PS` Linear SHAP share more than doubles (`6.8% → 15.5%`). Back-projecting orthogonal Ridge weights into physical lag space pinpoints peaks at **`2.5–4.75 Å`** (`41.2%` of orthogonal mass on $\text{CH}_4$ 1 bar) and **`3.5–3.75 Å`** ($\pi$-stacking spacing on $\text{CO}_2$ 10 bar).
+
+![Study 1 Pressure Scaling and Orthogonal Lag-Space Back-Projection](./figures/study5_fig2_pressure_lags.png)
+
+- **Linear-vs-Nonlinear basis expansion discovery (Study 2 & Pillar 3):** Across all studies, orthogonal $X_T^{\perp L}$ recovers **31–75%** of Linear Ridge's unexplained 1-point residual variance (`omega_rms` `75.4%`, `CO2 PureGeom` `51.7%`, `CH4 PureGeom` `47.8%`, `NPG Cv` `36.7%`, `COF κ` `34.0%`, `CH4 10bar` `31.1%`), whereas on `XGBoost` for `COF κ`, redundancy reaches `93.3%` and orthogonal residual $R^2$ falls to `1.9%`. Solid 2PS thus acts as an explicit linear basis expansion of nonlinear backbone interactions that trees reconstruct directly from `F1`.
+
+![Orthogonalized Residual Projection Ridge vs XGBoost](./figures/study5_fig3_orthogonal_resid.png)
+
+- **Pore-regime transport shift & single-model SHAP warning (Study 3 & Pillar 4):** In the 5-block Xe Fusion game, `atomMKS` winding-vector PES percolation (`24.5%`) outranks `Ren_GrAED` (`20.6%`), and exact TreeSHAP shows **2PS importance more than doubles as pores open** (`6.5%` in Tight `≤ 4.5 Å` bottlenecks $\to$ `13.7%` in Mid `4.5–6 Å` and `11.1%` in Large `> 6 Å` cages). Comparing single-model SHAP against exact $2^K$ Coalition Shapley exposes divergences of 20–30 percentage points under block collinearity, demonstrating why coalition Shapley + URS must accompany single-model SHAP.
+
+![Physical Regime Shifts and Coalition vs Single-Model SHAP Collinearity Audit](./figures/study5_fig4_regimes_collinearity.png)
+
+---
+
+## 8. Unifying Scientific Synthesis & Design Rules for Nanoporous MKS
 
 Across 8,805 nanoporous structures and five target classes, four actionable design principles emerge:
 
@@ -302,9 +351,9 @@ Across 8,805 nanoporous structures and five target classes, four actionable desi
 
 ---
 
-## 8. Provenance, Licensing & Reproduction
+## 9. Provenance, Licensing & Reproduction
 
-- **Pipeline code:** [`code/`](./code/) (`common.py`, `splits.py`, `study1_uptake.py`, `study1_finish_ood.py`, `study2_thermal.py`, `study3_xe_diffusion.py`, `study4_npg_slab.py`, and `build_notebook_03`–`06`).
-- **Executed standalone notebooks:** [`notebooks/`](./notebooks/) (`03`–`06`, executed with `nbconvert --execute` with zero error cells and all outputs saved).
+- **Pipeline code:** [`code/`](./code/) (`common.py`, `splits.py`, `study1_uptake.py`, `study1_finish_ood.py`, `study2_thermal.py`, `study3_xe_diffusion.py`, `study4_npg_slab.py`, `study5_attribution.py`, and `build_notebook_03`–`07`).
+- **Executed standalone notebooks:** [`notebooks/`](./notebooks/) (`03`–`07`, executed with `nbconvert --execute` with zero error cells and all outputs saved).
 - **Aggregated metrics only in git:** [`results/`](./results/) stores exclusively our aggregated regression metrics, bootstrap tests, and `split_audit.json`. Raw third-party crystal structures and property tables are intentionally excluded (Aksu & Keskin 2025 carries no explicit license file; Thakolkaran 2025 is MIT; Ren & Coudert 2024 and Kretz & Lončarić 2025 are CC BY 4.0; CRAFTED 2.0.1 is CDLA-Sharing-1.0).
 - **Environment:** Python 3.12 via `uv`, editable `atomMKS`, `xgboost==3.5.0`, `lightgbm==4.7.0`, `scikit-learn`, `numba`, `ase`, `networkx`, `openpyxl`.
