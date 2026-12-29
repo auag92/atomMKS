@@ -20,3 +20,15 @@ Start with the full illustrated technical report: **[REPORT.md](./REPORT.md)**.
 ## Notes on Data & Reproduction
 
 Like `scripts/ch4/`, the study runners read external raw datasets (CoRE COFs, Thakolkaran 2D COFs, CoRE-MOF-2019, Kretz 2D NPG, ReDD-COFFEE 2D, CRAFTED 2.0.1) that are not redistributed in this repository. All four executed notebooks preserve full outputs and figures so they can be inspected directly on GitHub or in JupyterLab without re-running extraction.
+
+To run the scripts or notebooks against the companion data backup archive (`nanoporous_mks_backup_2026-12-29.zip`) on any machine with zero path edits:
+
+```bash
+unzip nanoporous_mks_backup_2026-12-29.zip -d /path/to/nanoporous_mks_data
+export NANOPOROUS_MKS_DATA_ROOT=/path/to/nanoporous_mks_data
+# Run any study script (automatically uses preserved splits & cached .npz, or extracts from raw CIFs)
+uv run --project /path/to/env python studies/nanoporous_mks/code/study3_xe_diffusion.py
+# Or open & execute any notebook under studies/nanoporous_mks/notebooks/
+```
+
+All canonical split CSVs (`data/derived/nanoporous_mks_splits_v1/study*_splits.csv`) stay byte-identical (preserving their original `SHA256SUMS`); `common.resolve_data_path()` transparently remaps recorded paths onto `$NANOPOROUS_MKS_DATA_ROOT`.

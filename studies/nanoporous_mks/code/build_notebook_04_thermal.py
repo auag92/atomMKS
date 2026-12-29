@@ -32,7 +32,7 @@ cells = [
 *Provenance:* Feature extraction & modeling in [`code/nanoporous_mks/study2_thermal.py`](../code/nanoporous_mks/study2_thermal.py); frozen splits in [`data/derived/nanoporous_mks_splits_v1/study2_cof_thermal_splits.csv`](../data/derived/nanoporous_mks_splits_v1/study2_cof_thermal_splits.csv); derived artifacts in [`data/derived/study2_cof_thermal_v1/`](../data/derived/study2_cof_thermal_v1/). All PCA eigenvectors and scalers are fitted strictly on training rows (`idx_train`).
 """),
     code(r"""
-import json, sys, warnings
+import json, os, sys, warnings
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -41,8 +41,11 @@ from matplotlib.gridspec import GridSpec
 from scipy import stats
 
 warnings.filterwarnings("ignore")
-ROOT = Path("/home/ubuntu/projects/phd")
-sys.path.insert(0, str(ROOT / "code" / "nanoporous_mks"))
+ROOT = Path(os.environ.get("NANOPOROUS_MKS_DATA_ROOT", "/home/ubuntu/projects/phd")).expanduser().resolve()
+for _cp in (Path.cwd().parent / "code", ROOT / "code" / "nanoporous_mks"):
+    if (_cp / "common.py").exists():
+        sys.path.insert(0, str(_cp))
+        break
 import common
 
 D_SPLIT = ROOT / "data" / "derived" / "nanoporous_mks_splits_v1"

@@ -33,7 +33,7 @@ import pandas as pd
 from atommks import measures, percolation, twopoint as tp
 from atommks.geometry import distance_field
 
-ROOT = Path("/home/ubuntu/projects/phd")
+ROOT = common.data_root()
 RAW = ROOT / "data" / "raw"
 SPLITS_CSV = ROOT / "data" / "derived" / "nanoporous_mks_splits_v1" / "study3_mof_xe_splits.csv"
 OUT_DIR = ROOT / "data" / "derived" / "study3_mof_xe_diffusion_v1"

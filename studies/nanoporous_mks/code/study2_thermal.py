@@ -36,7 +36,7 @@ from scipy.spatial import cKDTree
 from sklearn.metrics import r2_score
 from sklearn.model_selection import KFold
 
-ROOT = Path("/home/ubuntu/projects/phd")
+ROOT = common.data_root()
 RAW = ROOT / "data" / "raw"
 SPLITS_CSV = ROOT / "data" / "derived" / "nanoporous_mks_splits_v1" / "study2_cof_thermal_splits.csv"
 OUT_DIR = ROOT / "data" / "derived" / "study2_cof_thermal_v1"

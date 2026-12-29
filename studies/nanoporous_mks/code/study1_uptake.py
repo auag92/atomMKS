@@ -38,7 +38,7 @@ from atommks import measures, twopoint as tp
 from atommks.geometry import distance_field
 from sklearn.preprocessing import StandardScaler
 
-ROOT = Path("/home/ubuntu/projects/phd")
+ROOT = common.data_root()
 RAW = ROOT / "data" / "raw"
 TRIAGE_UNPACK = ROOT / "scratch" / "dataset_triage_2026-12-29" / "unpacked"
 SPLITS_CSV = ROOT / "data" / "derived" / "nanoporous_mks_splits_v1" / "study1_core_cof_splits.csv"

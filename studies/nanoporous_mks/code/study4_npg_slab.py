@@ -40,7 +40,7 @@ from ase.neighborlist import neighbor_list
 from scipy.spatial import cKDTree
 from sklearn.metrics import r2_score
 
-ROOT = Path("/home/ubuntu/projects/phd")
+ROOT = common.data_root()
 RAW = ROOT / "data" / "raw"
 SPLITS_CSV = ROOT / "data" / "derived" / "nanoporous_mks_splits_v1" / "study4_npg_slab_splits.csv"
 OUT_DIR = ROOT / "data" / "derived" / "study4_npg_slab_v1"

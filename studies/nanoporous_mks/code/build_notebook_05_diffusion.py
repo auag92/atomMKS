@@ -42,7 +42,7 @@ cells = [
 *Provenance:* Script [`code/nanoporous_mks/study3_xe_diffusion.py`](../code/nanoporous_mks/study3_xe_diffusion.py); canonical splits [`data/derived/nanoporous_mks_splits_v1/study3_mof_xe_splits.csv`](../data/derived/nanoporous_mks_splits_v1/study3_mof_xe_splits.csv); outputs [`data/derived/study3_mof_xe_diffusion_v1/`](../data/derived/study3_mof_xe_diffusion_v1/). Every 2-point PCA projection is fitted strictly inside training folds.
 """),
     code(r"""
-import json, sys, warnings
+import json, os, sys, warnings
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -50,8 +50,11 @@ import matplotlib.pyplot as plt
 from matplotlib.gridspec import GridSpec
 
 warnings.filterwarnings("ignore")
-ROOT = Path("/home/ubuntu/projects/phd")
-sys.path.insert(0, str(ROOT / "code" / "nanoporous_mks"))
+ROOT = Path(os.environ.get("NANOPOROUS_MKS_DATA_ROOT", "/home/ubuntu/projects/phd")).expanduser().resolve()
+for _cp in (Path.cwd().parent / "code", ROOT / "code" / "nanoporous_mks"):
+    if (_cp / "common.py").exists():
+        sys.path.insert(0, str(_cp))
+        break
 import common
 
 D_SPLIT = ROOT / "data" / "derived" / "nanoporous_mks_splits_v1"

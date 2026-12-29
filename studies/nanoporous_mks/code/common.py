@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 import warnings
 from dataclasses import dataclass
@@ -161,9 +162,34 @@ def _parse_num(s: str) -> float:
     return float(_NUM_RE.sub("", s))
 
 
+DEFAULT_DATA_ROOT = Path("/home/ubuntu/projects/phd")
+
+
+def data_root() -> Path:
+    """Resolve the nanoporous MKS companion data root via NANOPOROUS_MKS_DATA_ROOT (or local default)."""
+    env = os.environ.get("NANOPOROUS_MKS_DATA_ROOT")
+    if env:
+        return Path(env).expanduser().resolve()
+    return DEFAULT_DATA_ROOT
+
+
+def resolve_data_path(p: str | Path) -> str:
+    """Remap recorded canonical split paths onto the active data_root() without altering split CSVs."""
+    pp = Path(p)
+    if pp.exists():
+        return str(pp)
+    s = str(p)
+    prefix = str(DEFAULT_DATA_ROOT).rstrip("/") + "/"
+    if s.startswith(prefix):
+        cand = data_root() / s[len(prefix):]
+        if cand.exists():
+            return str(cand)
+    return s
+
+
 def read_cif_fast(path: str | Path) -> Atoms:
     """Fast reader for P1 CIFs; automatically falls back to ASE for symmetric/complex CIFs."""
-    path = str(path)
+    path = resolve_data_path(path)
     try:
         lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
         cell: Dict[str, float] = {}

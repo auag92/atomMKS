@@ -27,9 +27,9 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import GroupKFold
 
-from common import read_cif_fast
+from common import data_root, read_cif_fast
 
-ROOT = Path("/home/ubuntu/projects/phd")
+ROOT = data_root()
 RAW = ROOT / "data" / "raw"
 TRIAGE_UNPACK = ROOT / "scratch" / "dataset_triage_2026-12-29" / "unpacked"
 OUT_DIR = ROOT / "data" / "derived" / "nanoporous_mks_splits_v1"

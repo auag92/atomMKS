@@ -28,7 +28,7 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import StandardScaler
 
-ROOT = Path("/home/ubuntu/projects/phd")
+ROOT = common.data_root()
 RAW = ROOT / "data" / "raw"
 SPLITS_CSV = ROOT / "data" / "derived" / "nanoporous_mks_splits_v1" / "study1_core_cof_splits.csv"
 OUT_DIR = ROOT / "data" / "derived" / "study1_cof_uptake_v1"
