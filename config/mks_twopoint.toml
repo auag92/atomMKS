@@ -1,0 +1,54 @@
+# MKS grid measures and two-point statistics of pore space: the fixed definitions.
+#
+# Source: notes/mks_two_point_work_order.md §5 (work order of 2026-12-05, Phase 1). The definitions
+# below are fixed by that order; do not change one to make a test pass. Read by atommks.twopoint
+# (TwoPointSettings.load) and atommks.measures through it; the file named by ATOMMKS_TWOPOINT_CONFIG
+# replaces this one. Every output records this file's SHA-256.
+#
+# The distance field F itself comes from atommks.geometry.distance_field with the Chapter 4 radii and
+# cut-off (config/ch4_validation.toml, [geometry]); they are not repeated here.
+
+[grid]
+h_production_A = 0.1        # §5.1: the spacing of every stored Chapter 4 descriptor
+h_secondary_A = 0.2         # M2 measures what this spacing loses; M3 also stores it (h0.2/)
+
+[levels]
+# §5.2. Level t is the mask [F >= t]: the space where the centre of a probe of radius t fits.
+# t = 0 is the binary state (pore against occupied, hard-sphere atoms). 17 levels in all.
+ladder_A = [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5, 3.75, 4.0]
+# The scalar state g = clip(F, 0, c) / c, c = 4.0 Å (secondary): the distance field up to the cut-off.
+scalar_cutoff_A = 4.0
+
+[measures]
+# §5.3. Volume fraction phi_t = mean over voxels of [F >= t].
+# Surface area per unit cell volume sigma_t = (1/delta) * mean over voxels of max(0, 1 - |F - t| / delta),
+# in float64; the area of the surface F = t in Å^2 per Å^3. A level with no voxel has area 0.
+shell_half_width_A = 0.2    # delta. Not tuned per spacing (work order §9)
+
+[radial]
+# §5.5. Nodes r_k = k * dr, k = 0 .. n_nodes - 1 (0 to 11.8 Å). Weight of a lag for node k:
+# max(0, 1 - | |r| / dr - k |). Every integer lag K counts, every periodic image included.
+node_spacing_A = 0.2
+n_nodes = 60
+# Lags are enumerated out to (n_nodes + 1) * dr = 12.2 Å (R of §5.5); beyond 12.0 Å the weights are 0.
+
+[axial]
+# §5.5. Channel-aligned nodes (p_i, q_j) = (d * i, d * j), i = 0 .. n_par - 1, j = 0 .. n_perp - 1, with
+# p = |r . u| and q = |r - (r . u) u| (the length of the perpendicular part, not sqrt(|r|^2 - p^2)).
+# Weight: the product of the two hat weights in p / d and q / d.
+node_spacing_A = 0.4
+n_par = 30
+n_perp = 25
+# Lags are enumerated over p < (n_par + 1) d = 12.4 Å and q < (n_perp + 1) d = 10.4 Å, inside the
+# sphere of radius hypot(12.4, 10.4) = 16.2 Å (R of §5.5).
+
+[slope_check]
+# §6.1 surface_area_from_slope: a cross-check of the two modules only, never the descriptor (§3 rule 3).
+fit_range_A = 1.0
+order = 3
+
+[engineering]
+# Not definitions: these change the cost, and the results only at the level of floating-point rounding
+# (the order in which the weighted sums are added). Fixed here so that a recomputation from a stored
+# field is bit-for-bit identical.
+lags_per_chunk = 1048576    # lags enumerated and applied per block (bounds memory to about 0.3 GB per block)

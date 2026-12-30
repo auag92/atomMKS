@@ -1,0 +1,65 @@
+{
+  "study1_core_cof": {
+    "n_total": 1060,
+    "counts": {
+      "train": 681,
+      "val": 199,
+      "test": 180
+    },
+    "n_test_formula_unseen": 97,
+    "n_2d": 957,
+    "overlap_base_name_train_val": 0,
+    "overlap_base_name_dev_test": 0,
+    "overlap_formula_train_val": 0,
+    "overlap_formula_dev_test": 62,
+    "note": "Test set matches triage locked holdout (sha256('cofdiff|core|'+base_name)%5==0) verbatim. Inside dev, train/val and 5-fold CV are strictly grouped by connected components of (base_name, hill_formula). We also report test metrics separately on strictly formula-unseen test rows for maximum rigor."
+  },
+  "study2_cof_thermal": {
+    "n_total": 2471,
+    "counts": {
+      "train": 1517,
+      "val": 508,
+      "test": 446
+    },
+    "counts_l2": {
+      "train": 1376,
+      "val": 449,
+      "test": 646
+    },
+    "n_groups_total": 1026,
+    "overlap_group_train_val": 0,
+    "overlap_group_dev_test": 0,
+    "overlap_l2_dev_test": 0
+  },
+  "study3_mof_xe": {
+    "n_total": 4352,
+    "counts": {
+      "train": 2612,
+      "val": 871,
+      "test": 869
+    },
+    "n_groups_total": 3201,
+    "overlap_group_train_val": 0,
+    "overlap_group_dev_test": 0
+  },
+  "study4_npg_slab": {
+    "n_total": 922,
+    "n_unique_templates": 461,
+    "n_phdos_templates": 460,
+    "counts": {
+      "train": 536,
+      "val": 180,
+      "test": 206
+    },
+    "unique_templates_per_split": {
+      "train": 268,
+      "val": 90,
+      "test": 103
+    },
+    "overlap_template_train_val": 0,
+    "overlap_template_dev_test": 0,
+    "kretz_orig_test_n": 138,
+    "kretz_orig_test_leaked_twins_in_train": 106,
+    "kretz_orig_test_leakage_pct": 76.81
+  }
+}

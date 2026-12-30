@@ -1,0 +1,271 @@
+study,target,model,regime_axis,regime,n,block,role,mean_abs_shap,shap_share_pct
+Study1_Uptake,CH4_1bar,ridge,pore_size,Meso (>15 Å),105,Geom_1pt,Local_Physics,0.047448633008740894,25.43235597202518
+Study1_Uptake,CH4_1bar,ridge,pore_size,Meso (>15 Å),105,Geom_2PS,TwoPoint_MKS,0.01173144318595751,6.288026024182774
+Study1_Uptake,CH4_1bar,ridge,pore_size,Meso (>15 Å),105,PES_1pt,Local_Physics,0.12231291881998878,65.55943752550942
+Study1_Uptake,CH4_1bar,ridge,pore_size,Meso (>15 Å),105,PES_2PS,TwoPoint_MKS,0.005074985792647183,2.7201804782826247
+Study1_Uptake,CH4_1bar,ridge,pore_size,Mid (8–15 Å),54,Geom_1pt,Local_Physics,0.06335264917473792,25.031906267443645
+Study1_Uptake,CH4_1bar,ridge,pore_size,Mid (8–15 Å),54,Geom_2PS,TwoPoint_MKS,0.012424695461040703,4.909247146468521
+Study1_Uptake,CH4_1bar,ridge,pore_size,Mid (8–15 Å),54,PES_1pt,Local_Physics,0.16230216383147808,64.12885025260901
+Study1_Uptake,CH4_1bar,ridge,pore_size,Mid (8–15 Å),54,PES_2PS,TwoPoint_MKS,0.015008085013923762,5.929996333478812
+Study1_Uptake,CH4_1bar,ridge,pore_size,Micro (<8 Å),21,Geom_1pt,Local_Physics,0.08572553822177567,16.982272717846165
+Study1_Uptake,CH4_1bar,ridge,pore_size,Micro (<8 Å),21,Geom_2PS,TwoPoint_MKS,0.019481229049754228,3.8592413820239604
+Study1_Uptake,CH4_1bar,ridge,pore_size,Micro (<8 Å),21,PES_1pt,Local_Physics,0.3752626913411319,74.33972999622686
+Study1_Uptake,CH4_1bar,ridge,pore_size,Micro (<8 Å),21,PES_2PS,TwoPoint_MKS,0.02432480329840306,4.818755903903011
+Study1_Uptake,CH4_1bar,xgb,pore_size,Meso (>15 Å),105,Geom_1pt,Local_Physics,0.01281486451625824,9.098584960165997
+Study1_Uptake,CH4_1bar,xgb,pore_size,Meso (>15 Å),105,Geom_2PS,TwoPoint_MKS,0.0017620944418013096,1.2510913374249844
+Study1_Uptake,CH4_1bar,xgb,pore_size,Meso (>15 Å),105,PES_1pt,Local_Physics,0.1230328232049942,87.35360357493492
+Study1_Uptake,CH4_1bar,xgb,pore_size,Meso (>15 Å),105,PES_2PS,TwoPoint_MKS,0.003234806004911661,2.2967201274740963
+Study1_Uptake,CH4_1bar,xgb,pore_size,Mid (8–15 Å),54,Geom_1pt,Local_Physics,0.01759166270494461,10.363405334421161
+Study1_Uptake,CH4_1bar,xgb,pore_size,Mid (8–15 Å),54,Geom_2PS,TwoPoint_MKS,0.0043808454647660255,2.5807951198421937
+Study1_Uptake,CH4_1bar,xgb,pore_size,Mid (8–15 Å),54,PES_1pt,Local_Physics,0.14314110577106476,84.32570155553508
+Study1_Uptake,CH4_1bar,xgb,pore_size,Mid (8–15 Å),54,PES_2PS,TwoPoint_MKS,0.004634283948689699,2.73009799020157
+Study1_Uptake,CH4_1bar,xgb,pore_size,Micro (<8 Å),21,Geom_1pt,Local_Physics,0.02155913971364498,6.225134300927122
+Study1_Uptake,CH4_1bar,xgb,pore_size,Micro (<8 Å),21,Geom_2PS,TwoPoint_MKS,0.006950879469513893,2.0070447514144067
+Study1_Uptake,CH4_1bar,xgb,pore_size,Micro (<8 Å),21,PES_1pt,Local_Physics,0.30930694937705994,89.31141620941452
+Study1_Uptake,CH4_1bar,xgb,pore_size,Micro (<8 Å),21,PES_2PS,TwoPoint_MKS,0.008507121354341507,2.4564047382439527
+Study1_Uptake,CH4_10bar,ridge,pore_size,Meso (>15 Å),105,Geom_1pt,Local_Physics,0.08269823501369722,40.97919618592301
+Study1_Uptake,CH4_10bar,ridge,pore_size,Meso (>15 Å),105,Geom_2PS,TwoPoint_MKS,0.013221838775313457,6.5517761657485565
+Study1_Uptake,CH4_10bar,ridge,pore_size,Meso (>15 Å),105,PES_1pt,Local_Physics,0.09224278598052957,45.708777494539596
+Study1_Uptake,CH4_10bar,ridge,pore_size,Meso (>15 Å),105,PES_2PS,TwoPoint_MKS,0.013642550562313331,6.76025015378884
+Study1_Uptake,CH4_10bar,ridge,pore_size,Mid (8–15 Å),54,Geom_1pt,Local_Physics,0.1289348227864617,43.15813151065945
+Study1_Uptake,CH4_10bar,ridge,pore_size,Mid (8–15 Å),54,Geom_2PS,TwoPoint_MKS,0.022797812488935303,7.631072570537057
+Study1_Uptake,CH4_10bar,ridge,pore_size,Mid (8–15 Å),54,PES_1pt,Local_Physics,0.13073777480967663,43.76163054097332
+Study1_Uptake,CH4_10bar,ridge,pore_size,Mid (8–15 Å),54,PES_2PS,TwoPoint_MKS,0.01627936955869201,5.449165377830173
+Study1_Uptake,CH4_10bar,ridge,pore_size,Micro (<8 Å),21,Geom_1pt,Local_Physics,0.16260916765279199,34.99101446438911
+Study1_Uptake,CH4_10bar,ridge,pore_size,Micro (<8 Å),21,Geom_2PS,TwoPoint_MKS,0.024083225630252267,5.1823430901304075
+Study1_Uptake,CH4_10bar,ridge,pore_size,Micro (<8 Å),21,PES_1pt,Local_Physics,0.20601739492485477,44.331803365009
+Study1_Uptake,CH4_10bar,ridge,pore_size,Micro (<8 Å),21,PES_2PS,TwoPoint_MKS,0.072007140243209,15.494839080471488
+Study1_Uptake,CH4_10bar,xgb,pore_size,Meso (>15 Å),105,Geom_1pt,Local_Physics,0.02751774527132511,22.986607485441247
+Study1_Uptake,CH4_10bar,xgb,pore_size,Meso (>15 Å),105,Geom_2PS,TwoPoint_MKS,0.007493540644645691,6.259636310180007
+Study1_Uptake,CH4_10bar,xgb,pore_size,Meso (>15 Å),105,PES_1pt,Local_Physics,0.07668410986661911,64.05712083218012
+Study1_Uptake,CH4_10bar,xgb,pore_size,Meso (>15 Å),105,PES_2PS,TwoPoint_MKS,0.008016681298613548,6.69663537219862
+Study1_Uptake,CH4_10bar,xgb,pore_size,Mid (8–15 Å),54,Geom_1pt,Local_Physics,0.04657573625445366,29.938896541022675
+Study1_Uptake,CH4_10bar,xgb,pore_size,Mid (8–15 Å),54,Geom_2PS,TwoPoint_MKS,0.009455176070332527,6.077789873257676
+Study1_Uptake,CH4_10bar,xgb,pore_size,Mid (8–15 Å),54,PES_1pt,Local_Physics,0.08308129757642746,53.40468176489069
+Study1_Uptake,CH4_10bar,xgb,pore_size,Mid (8–15 Å),54,PES_2PS,TwoPoint_MKS,0.016457105055451393,10.57863182082896
+Study1_Uptake,CH4_10bar,xgb,pore_size,Micro (<8 Å),21,Geom_1pt,Local_Physics,0.07680539786815643,27.35286715466947
+Study1_Uptake,CH4_10bar,xgb,pore_size,Micro (<8 Å),21,Geom_2PS,TwoPoint_MKS,0.012852467596530914,4.577176195103831
+Study1_Uptake,CH4_10bar,xgb,pore_size,Micro (<8 Å),21,PES_1pt,Local_Physics,0.15939785540103912,56.76669198443786
+Study1_Uptake,CH4_10bar,xgb,pore_size,Micro (<8 Å),21,PES_2PS,TwoPoint_MKS,0.03173896670341492,11.303264665788836
+Study1_Uptake,CO2_1bar,ridge,pore_size,Meso (>15 Å),105,Geom_1pt,Local_Physics,0.09191895921683443,26.978887781909922
+Study1_Uptake,CO2_1bar,ridge,pore_size,Meso (>15 Å),105,Geom_2PS,TwoPoint_MKS,0.040304964001801336,11.829802144445619
+Study1_Uptake,CO2_1bar,ridge,pore_size,Meso (>15 Å),105,PES_1pt,Local_Physics,0.17966663839819064,52.7334743212588
+Study1_Uptake,CO2_1bar,ridge,pore_size,Meso (>15 Å),105,PES_2PS,TwoPoint_MKS,0.028816438463690607,8.457835752385659
+Study1_Uptake,CO2_1bar,ridge,pore_size,Mid (8–15 Å),54,Geom_1pt,Local_Physics,0.08585931303505377,22.430145931313024
+Study1_Uptake,CO2_1bar,ridge,pore_size,Mid (8–15 Å),54,Geom_2PS,TwoPoint_MKS,0.052825356126842686,13.800255381904943
+Study1_Uptake,CO2_1bar,ridge,pore_size,Mid (8–15 Å),54,PES_1pt,Local_Physics,0.20035297560596915,52.34081571069575
+Study1_Uptake,CO2_1bar,ridge,pore_size,Mid (8–15 Å),54,PES_2PS,TwoPoint_MKS,0.04374770713299791,11.428782976086296
+Study1_Uptake,CO2_1bar,ridge,pore_size,Micro (<8 Å),21,Geom_1pt,Local_Physics,0.0775651653054356,11.751156758632636
+Study1_Uptake,CO2_1bar,ridge,pore_size,Micro (<8 Å),21,Geom_2PS,TwoPoint_MKS,0.1293229216790918,19.5924796801649
+Study1_Uptake,CO2_1bar,ridge,pore_size,Micro (<8 Å),21,PES_1pt,Local_Physics,0.400275898918214,60.64197525227087
+Study1_Uptake,CO2_1bar,ridge,pore_size,Micro (<8 Å),21,PES_2PS,TwoPoint_MKS,0.05290009883899828,8.014388308931588
+Study1_Uptake,CO2_1bar,xgb,pore_size,Meso (>15 Å),105,Geom_1pt,Local_Physics,0.05702922120690346,23.815198015418964
+Study1_Uptake,CO2_1bar,xgb,pore_size,Meso (>15 Å),105,Geom_2PS,TwoPoint_MKS,0.017301732674241066,7.225141443751941
+Study1_Uptake,CO2_1bar,xgb,pore_size,Meso (>15 Å),105,PES_1pt,Local_Physics,0.15249019861221313,63.67935943198211
+Study1_Uptake,CO2_1bar,xgb,pore_size,Meso (>15 Å),105,PES_2PS,TwoPoint_MKS,0.012644507922232151,5.280301108846988
+Study1_Uptake,CO2_1bar,xgb,pore_size,Mid (8–15 Å),54,Geom_1pt,Local_Physics,0.06711739301681519,23.20804476613991
+Study1_Uptake,CO2_1bar,xgb,pore_size,Mid (8–15 Å),54,Geom_2PS,TwoPoint_MKS,0.023653171956539154,8.178861677345495
+Study1_Uptake,CO2_1bar,xgb,pore_size,Mid (8–15 Å),54,PES_1pt,Local_Physics,0.18576928973197937,64.23583811119802
+Study1_Uptake,CO2_1bar,xgb,pore_size,Mid (8–15 Å),54,PES_2PS,TwoPoint_MKS,0.01265897136181593,4.377255445316579
+Study1_Uptake,CO2_1bar,xgb,pore_size,Micro (<8 Å),21,Geom_1pt,Local_Physics,0.09270356595516205,18.021492409859757
+Study1_Uptake,CO2_1bar,xgb,pore_size,Micro (<8 Å),21,Geom_2PS,TwoPoint_MKS,0.03143991157412529,6.111891403118252
+Study1_Uptake,CO2_1bar,xgb,pore_size,Micro (<8 Å),21,PES_1pt,Local_Physics,0.36684858798980713,71.31504571489405
+Study1_Uptake,CO2_1bar,xgb,pore_size,Micro (<8 Å),21,PES_2PS,TwoPoint_MKS,0.023413533344864845,4.551570472127935
+Study1_Uptake,CO2_10bar,ridge,pore_size,Meso (>15 Å),105,Geom_1pt,Local_Physics,0.10745104690981794,34.459078109640274
+Study1_Uptake,CO2_10bar,ridge,pore_size,Meso (>15 Å),105,Geom_2PS,TwoPoint_MKS,0.02980414582500098,9.558058469516665
+Study1_Uptake,CO2_10bar,ridge,pore_size,Meso (>15 Å),105,PES_1pt,Local_Physics,0.14267028098362927,45.75373156173501
+Study1_Uptake,CO2_10bar,ridge,pore_size,Meso (>15 Å),105,PES_2PS,TwoPoint_MKS,0.0318967014655055,10.229131859108042
+Study1_Uptake,CO2_10bar,ridge,pore_size,Mid (8–15 Å),54,Geom_1pt,Local_Physics,0.11352737711225866,33.115554082030606
+Study1_Uptake,CO2_10bar,ridge,pore_size,Mid (8–15 Å),54,Geom_2PS,TwoPoint_MKS,0.03551998699869787,10.361060744716092
+Study1_Uptake,CO2_10bar,ridge,pore_size,Mid (8–15 Å),54,PES_1pt,Local_Physics,0.16065837077219672,46.863506419044384
+Study1_Uptake,CO2_10bar,ridge,pore_size,Mid (8–15 Å),54,PES_2PS,TwoPoint_MKS,0.03311618146177569,9.659878754208927
+Study1_Uptake,CO2_10bar,ridge,pore_size,Micro (<8 Å),21,Geom_1pt,Local_Physics,0.07020209802607076,12.759539244550876
+Study1_Uptake,CO2_10bar,ridge,pore_size,Micro (<8 Å),21,Geom_2PS,TwoPoint_MKS,0.09971189936299464,18.123075076735674
+Study1_Uptake,CO2_10bar,ridge,pore_size,Micro (<8 Å),21,PES_1pt,Local_Physics,0.27681000623192303,50.31143280773371
+Study1_Uptake,CO2_10bar,ridge,pore_size,Micro (<8 Å),21,PES_2PS,TwoPoint_MKS,0.10346904552106008,18.80595287097975
+Study1_Uptake,CO2_10bar,xgb,pore_size,Meso (>15 Å),105,Geom_1pt,Local_Physics,0.07137776911258698,40.12545757705904
+Study1_Uptake,CO2_10bar,xgb,pore_size,Meso (>15 Å),105,Geom_2PS,TwoPoint_MKS,0.013561404310166836,7.62362791802338
+Study1_Uptake,CO2_10bar,xgb,pore_size,Meso (>15 Å),105,PES_1pt,Local_Physics,0.05117662623524666,28.769259259144853
+Study1_Uptake,CO2_10bar,xgb,pore_size,Meso (>15 Å),105,PES_2PS,TwoPoint_MKS,0.04177069291472435,23.48165524577273
+Study1_Uptake,CO2_10bar,xgb,pore_size,Mid (8–15 Å),54,Geom_1pt,Local_Physics,0.10173569619655609,46.32489957491454
+Study1_Uptake,CO2_10bar,xgb,pore_size,Mid (8–15 Å),54,Geom_2PS,TwoPoint_MKS,0.01593100093305111,7.25411085727101
+Study1_Uptake,CO2_10bar,xgb,pore_size,Mid (8–15 Å),54,PES_1pt,Local_Physics,0.04679682478308678,21.30872731546464
+Study1_Uptake,CO2_10bar,xgb,pore_size,Mid (8–15 Å),54,PES_2PS,TwoPoint_MKS,0.05514989793300629,25.112262252349808
+Study1_Uptake,CO2_10bar,xgb,pore_size,Micro (<8 Å),21,Geom_1pt,Local_Physics,0.15376508235931396,52.476605663227076
+Study1_Uptake,CO2_10bar,xgb,pore_size,Micro (<8 Å),21,Geom_2PS,TwoPoint_MKS,0.01772799715399742,6.050171479603044
+Study1_Uptake,CO2_10bar,xgb,pore_size,Micro (<8 Å),21,PES_1pt,Local_Physics,0.06608545035123825,22.55349566330615
+Study1_Uptake,CO2_10bar,xgb,pore_size,Micro (<8 Å),21,PES_2PS,TwoPoint_MKS,0.05543791130185127,18.919727193863732
+Study1_Uptake,N2_1bar,ridge,pore_size,Meso (>15 Å),105,Geom_1pt,Local_Physics,0.046197973544305056,27.731665859719637
+Study1_Uptake,N2_1bar,ridge,pore_size,Meso (>15 Å),105,Geom_2PS,TwoPoint_MKS,0.010492985399197925,6.298717078627025
+Study1_Uptake,N2_1bar,ridge,pore_size,Meso (>15 Å),105,PES_1pt,Local_Physics,0.10162327538913828,61.00230162604734
+Study1_Uptake,N2_1bar,ridge,pore_size,Meso (>15 Å),105,PES_2PS,TwoPoint_MKS,0.008275013417555425,4.967315435605991
+Study1_Uptake,N2_1bar,ridge,pore_size,Mid (8–15 Å),54,Geom_1pt,Local_Physics,0.06420108663729211,30.240139817693155
+Study1_Uptake,N2_1bar,ridge,pore_size,Mid (8–15 Å),54,Geom_2PS,TwoPoint_MKS,0.01585939726647913,7.4701288698140615
+Study1_Uptake,N2_1bar,ridge,pore_size,Mid (8–15 Å),54,PES_1pt,Local_Physics,0.11993292932341752,56.491077354740376
+Study1_Uptake,N2_1bar,ridge,pore_size,Mid (8–15 Å),54,PES_2PS,TwoPoint_MKS,0.012310785841787743,5.798653957752402
+Study1_Uptake,N2_1bar,ridge,pore_size,Micro (<8 Å),21,Geom_1pt,Local_Physics,0.07246584861179843,16.973216642265758
+Study1_Uptake,N2_1bar,ridge,pore_size,Micro (<8 Å),21,Geom_2PS,TwoPoint_MKS,0.025763366017007783,6.034390008778069
+Study1_Uptake,N2_1bar,ridge,pore_size,Micro (<8 Å),21,PES_1pt,Local_Physics,0.29691723283326155,69.54504244749145
+Study1_Uptake,N2_1bar,ridge,pore_size,Micro (<8 Å),21,PES_2PS,TwoPoint_MKS,0.03179589434100581,7.447350901464727
+Study1_Uptake,N2_1bar,xgb,pore_size,Meso (>15 Å),105,Geom_1pt,Local_Physics,0.021038763225078583,17.623893708070636
+Study1_Uptake,N2_1bar,xgb,pore_size,Meso (>15 Å),105,Geom_2PS,TwoPoint_MKS,0.002708710730075836,2.269051154863626
+Study1_Uptake,N2_1bar,xgb,pore_size,Meso (>15 Å),105,PES_1pt,Local_Physics,0.09434737265110016,79.03354629024345
+Study1_Uptake,N2_1bar,xgb,pore_size,Meso (>15 Å),105,PES_2PS,TwoPoint_MKS,0.0012815158115699887,1.0735088468222922
+Study1_Uptake,N2_1bar,xgb,pore_size,Mid (8–15 Å),54,Geom_1pt,Local_Physics,0.03226170316338539,20.036050122625355
+Study1_Uptake,N2_1bar,xgb,pore_size,Mid (8–15 Å),54,Geom_2PS,TwoPoint_MKS,0.0041651418432593346,2.5867509324213565
+Study1_Uptake,N2_1bar,xgb,pore_size,Mid (8–15 Å),54,PES_1pt,Local_Physics,0.12162810564041138,75.53683104049526
+Study1_Uptake,N2_1bar,xgb,pore_size,Mid (8–15 Å),54,PES_2PS,TwoPoint_MKS,0.0029633287340402603,1.8403679044580306
+Study1_Uptake,N2_1bar,xgb,pore_size,Micro (<8 Å),21,Geom_1pt,Local_Physics,0.04814160615205765,17.360928522319295
+Study1_Uptake,N2_1bar,xgb,pore_size,Micro (<8 Å),21,Geom_2PS,TwoPoint_MKS,0.00740767503157258,2.6713715436393715
+Study1_Uptake,N2_1bar,xgb,pore_size,Micro (<8 Å),21,PES_1pt,Local_Physics,0.21780438721179962,78.54508190458432
+Study1_Uptake,N2_1bar,xgb,pore_size,Micro (<8 Å),21,PES_2PS,TwoPoint_MKS,0.003944899421185255,1.4226180294570152
+Study1_Uptake,H2_1bar,ridge,pore_size,Meso (>15 Å),105,Geom_1pt,Local_Physics,0.12204006070140633,73.64726105897017
+Study1_Uptake,H2_1bar,ridge,pore_size,Meso (>15 Å),105,Geom_2PS,TwoPoint_MKS,0.010949946778051084,6.6079415587808255
+Study1_Uptake,H2_1bar,ridge,pore_size,Meso (>15 Å),105,PES_1pt,Local_Physics,0.02742956403366806,16.552861834966393
+Study1_Uptake,H2_1bar,ridge,pore_size,Meso (>15 Å),105,PES_2PS,TwoPoint_MKS,0.005289321046622931,3.191935547282594
+Study1_Uptake,H2_1bar,ridge,pore_size,Mid (8–15 Å),54,Geom_1pt,Local_Physics,0.1821612966549939,76.08596766526158
+Study1_Uptake,H2_1bar,ridge,pore_size,Mid (8–15 Å),54,Geom_2PS,TwoPoint_MKS,0.008378471914814823,3.4995586598303157
+Study1_Uptake,H2_1bar,ridge,pore_size,Mid (8–15 Å),54,PES_1pt,Local_Physics,0.035804763845611765,14.955098334522422
+Study1_Uptake,H2_1bar,ridge,pore_size,Mid (8–15 Å),54,PES_2PS,TwoPoint_MKS,0.013070569008285148,5.459375340385678
+Study1_Uptake,H2_1bar,ridge,pore_size,Micro (<8 Å),21,Geom_1pt,Local_Physics,0.21088239885754081,62.08436450691755
+Study1_Uptake,H2_1bar,ridge,pore_size,Micro (<8 Å),21,Geom_2PS,TwoPoint_MKS,0.024046847561675137,7.07945877583579
+Study1_Uptake,H2_1bar,ridge,pore_size,Micro (<8 Å),21,PES_1pt,Local_Physics,0.0783848024575497,23.07670376447458
+Study1_Uptake,H2_1bar,ridge,pore_size,Micro (<8 Å),21,PES_2PS,TwoPoint_MKS,0.02635665651322658,7.75947295277208
+Study1_Uptake,H2_1bar,xgb,pore_size,Meso (>15 Å),105,Geom_1pt,Local_Physics,0.0384165458381176,27.070541565166614
+Study1_Uptake,H2_1bar,xgb,pore_size,Meso (>15 Å),105,Geom_2PS,TwoPoint_MKS,0.0012719366932287812,0.8962808698991939
+Study1_Uptake,H2_1bar,xgb,pore_size,Meso (>15 Å),105,PES_1pt,Local_Physics,0.09981430321931839,70.33498679143874
+Study1_Uptake,H2_1bar,xgb,pore_size,Meso (>15 Å),105,PES_2PS,TwoPoint_MKS,0.002409948967397213,1.698190773495457
+Study1_Uptake,H2_1bar,xgb,pore_size,Mid (8–15 Å),54,Geom_1pt,Local_Physics,0.05515410006046295,26.882767928706905
+Study1_Uptake,H2_1bar,xgb,pore_size,Mid (8–15 Å),54,Geom_2PS,TwoPoint_MKS,0.0011074066860601306,0.539763261687113
+Study1_Uptake,H2_1bar,xgb,pore_size,Mid (8–15 Å),54,PES_1pt,Local_Physics,0.14428332448005676,70.32541776092076
+Study1_Uptake,H2_1bar,xgb,pore_size,Mid (8–15 Å),54,PES_2PS,TwoPoint_MKS,0.004620426334440708,2.252051048685226
+Study1_Uptake,H2_1bar,xgb,pore_size,Micro (<8 Å),21,Geom_1pt,Local_Physics,0.06084902584552765,25.551754389362863
+Study1_Uptake,H2_1bar,xgb,pore_size,Micro (<8 Å),21,Geom_2PS,TwoPoint_MKS,0.002343440894037485,0.9840589116815877
+Study1_Uptake,H2_1bar,xgb,pore_size,Micro (<8 Å),21,PES_1pt,Local_Physics,0.1659504771232605,69.68601014280318
+Study1_Uptake,H2_1bar,xgb,pore_size,Micro (<8 Å),21,PES_2PS,TwoPoint_MKS,0.008997361175715923,3.7781765561523724
+Study2_Thermal,k_avg_WmK,ridge,k_regime,Mid-κ (0.35–0.85),279,Pore_DMR,Local_Physics,0.24905233714754962,8.472429354695949
+Study2_Thermal,k_avg_WmK,ridge,k_regime,Mid-κ (0.35–0.85),279,Solid_1pt_Graph,Local_Physics,1.3158672032702012,44.76405259856363
+Study2_Thermal,k_avg_WmK,ridge,k_regime,Mid-κ (0.35–0.85),279,Solid_2PS_Iso,TwoPoint_MKS,1.2952998101376414,44.06437723184489
+Study2_Thermal,k_avg_WmK,ridge,k_regime,Mid-κ (0.35–0.85),279,Harmonics_2PS,TwoPoint_MKS,0.07934292516319219,2.6991408148955305
+Study2_Thermal,k_avg_WmK,ridge,k_regime,High-κ (>0.85),134,Pore_DMR,Local_Physics,0.4137875710786856,13.574531195053469
+Study2_Thermal,k_avg_WmK,ridge,k_regime,High-κ (>0.85),134,Solid_1pt_Graph,Local_Physics,1.2488421956678368,40.968962162395286
+Study2_Thermal,k_avg_WmK,ridge,k_regime,High-κ (>0.85),134,Solid_2PS_Iso,TwoPoint_MKS,1.274373025574838,41.80651522399338
+Study2_Thermal,k_avg_WmK,ridge,k_regime,High-κ (>0.85),134,Harmonics_2PS,TwoPoint_MKS,0.11126138073139971,3.6499914185578684
+Study2_Thermal,k_avg_WmK,ridge,k_regime,Low-κ (<0.35),33,Pore_DMR,Local_Physics,0.422923362942761,8.653351535876254
+Study2_Thermal,k_avg_WmK,ridge,k_regime,Low-κ (<0.35),33,Solid_1pt_Graph,Local_Physics,2.0742068962364395,42.43993830556467
+Study2_Thermal,k_avg_WmK,ridge,k_regime,Low-κ (<0.35),33,Solid_2PS_Iso,TwoPoint_MKS,2.3332029736298834,47.739205975489554
+Study2_Thermal,k_avg_WmK,ridge,k_regime,Low-κ (<0.35),33,Harmonics_2PS,TwoPoint_MKS,0.057060526583993264,1.1675041830695287
+Study2_Thermal,k_avg_WmK,xgb,k_regime,Mid-κ (0.35–0.85),279,Pore_DMR,Local_Physics,0.07791800051927567,24.850505453335177
+Study2_Thermal,k_avg_WmK,xgb,k_regime,Mid-κ (0.35–0.85),279,Solid_1pt_Graph,Local_Physics,0.13653786480426788,43.546227204146724
+Study2_Thermal,k_avg_WmK,xgb,k_regime,Mid-κ (0.35–0.85),279,Solid_2PS_Iso,TwoPoint_MKS,0.07813678681850433,24.92028329781095
+Study2_Thermal,k_avg_WmK,xgb,k_regime,Mid-κ (0.35–0.85),279,Harmonics_2PS,TwoPoint_MKS,0.02095429226756096,6.682984044707151
+Study2_Thermal,k_avg_WmK,xgb,k_regime,High-κ (>0.85),134,Pore_DMR,Local_Physics,0.15440158545970917,27.83540209692817
+Study2_Thermal,k_avg_WmK,xgb,k_regime,High-κ (>0.85),134,Solid_1pt_Graph,Local_Physics,0.23659612238407135,42.65337160578052
+Study2_Thermal,k_avg_WmK,xgb,k_regime,High-κ (>0.85),134,Solid_2PS_Iso,TwoPoint_MKS,0.12350720167160034,22.265785744101066
+Study2_Thermal,k_avg_WmK,xgb,k_regime,High-κ (>0.85),134,Harmonics_2PS,TwoPoint_MKS,0.04019009694457054,7.245440553190241
+Study2_Thermal,k_avg_WmK,xgb,k_regime,Low-κ (<0.35),33,Pore_DMR,Local_Physics,0.13465721905231476,17.874778001022293
+Study2_Thermal,k_avg_WmK,xgb,k_regime,Low-κ (<0.35),33,Solid_1pt_Graph,Local_Physics,0.367431640625,48.773909434233026
+Study2_Thermal,k_avg_WmK,xgb,k_regime,Low-κ (<0.35),33,Solid_2PS_Iso,TwoPoint_MKS,0.21117395162582397,28.03182429783988
+Study2_Thermal,k_avg_WmK,xgb,k_regime,Low-κ (<0.35),33,Harmonics_2PS,TwoPoint_MKS,0.04007364436984062,5.319488266904801
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,ridge,pld_regime,Mid (4.5–6 Å),355,Geom_1pt,Local_Physics,0.1357799026665535,12.778129302820986
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,ridge,pld_regime,Mid (4.5–6 Å),355,Geom_2PS,TwoPoint_MKS,0.09046353435885772,8.513445042499784
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,ridge,pld_regime,Mid (4.5–6 Å),355,atomMKS_PES_Perc,Local_Physics,0.23864671392265097,22.458836015561037
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,ridge,pld_regime,Mid (4.5–6 Å),355,PES_2PS,TwoPoint_MKS,0.15788686555581408,14.85859647612101
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,ridge,pld_regime,Mid (4.5–6 Å),355,Ren_GrAED,Local_Physics,0.439819075997534,41.39099316299719
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,ridge,pld_regime,Tight (≤4.5 Å),245,Geom_1pt,Local_Physics,0.12094028175998052,8.188263310060686
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,ridge,pld_regime,Tight (≤4.5 Å),245,Geom_2PS,TwoPoint_MKS,0.07330698853048093,4.963250587975753
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,ridge,pld_regime,Tight (≤4.5 Å),245,atomMKS_PES_Perc,Local_Physics,0.5316548121388882,35.99569579715164
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,ridge,pld_regime,Tight (≤4.5 Å),245,PES_2PS,TwoPoint_MKS,0.18047178125264354,12.218844238060235
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,ridge,pld_regime,Tight (≤4.5 Å),245,Ren_GrAED,Local_Physics,0.5706216502676453,38.6339460667517
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,ridge,pld_regime,Large (>6 Å),269,Geom_1pt,Local_Physics,0.22622887154855975,15.192691869527136
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,ridge,pld_regime,Large (>6 Å),269,Geom_2PS,TwoPoint_MKS,0.16289280582093002,10.939276625746231
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,ridge,pld_regime,Large (>6 Å),269,atomMKS_PES_Perc,Local_Physics,0.5913263349753873,39.71128326867633
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,ridge,pld_regime,Large (>6 Å),269,PES_2PS,TwoPoint_MKS,0.12418364387799057,8.339712892341534
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,ridge,pld_regime,Large (>6 Å),269,Ren_GrAED,Local_Physics,0.3844321218842899,25.81703534370876
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,xgb,pld_regime,Mid (4.5–6 Å),355,Geom_1pt,Local_Physics,0.28262799978256226,40.737022716747155
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,xgb,pld_regime,Mid (4.5–6 Å),355,Geom_2PS,TwoPoint_MKS,0.046659212559461594,6.725297576470324
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,xgb,pld_regime,Mid (4.5–6 Å),355,atomMKS_PES_Perc,Local_Physics,0.15277987718582153,22.021163268921992
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,xgb,pld_regime,Mid (4.5–6 Å),355,PES_2PS,TwoPoint_MKS,0.04821611940860748,6.949704746780094
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,xgb,pld_regime,Mid (4.5–6 Å),355,Ren_GrAED,Local_Physics,0.16350337862968445,23.566811691080435
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,xgb,pld_regime,Tight (≤4.5 Å),245,Geom_1pt,Local_Physics,0.8507177233695984,60.82774902101914
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,xgb,pld_regime,Tight (≤4.5 Å),245,Geom_2PS,TwoPoint_MKS,0.038227953016757965,2.733362980237827
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,xgb,pld_regime,Tight (≤4.5 Å),245,atomMKS_PES_Perc,Local_Physics,0.23975566029548645,17.142933231786653
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,xgb,pld_regime,Tight (≤4.5 Å),245,PES_2PS,TwoPoint_MKS,0.05324414744973183,3.807046155194942
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,xgb,pld_regime,Tight (≤4.5 Å),245,Ren_GrAED,Local_Physics,0.216622993350029,15.488908611761442
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,xgb,pld_regime,Large (>6 Å),269,Geom_1pt,Local_Physics,0.36997082829475403,48.72334085382711
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,xgb,pld_regime,Large (>6 Å),269,Geom_2PS,TwoPoint_MKS,0.04185027256608009,5.511475335666629
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,xgb,pld_regime,Large (>6 Å),269,atomMKS_PES_Perc,Local_Physics,0.17026041448116302,22.422460297519663
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,xgb,pld_regime,Large (>6 Å),269,PES_2PS,TwoPoint_MKS,0.04209960252046585,5.544310865993706
+Study3_XeDiff_Fusion,log10_D_Xe_fusion,xgb,pld_regime,Large (>6 Å),269,Ren_GrAED,Local_Physics,0.13514864444732666,17.79841264699289
+Study4_NPG_Eg,bandgap_Eg_eV,ridge,family,ribbon_rect_pore,88,Geom_0,Local_Physics,0.08978314180092489,5.425712977251292
+Study4_NPG_Eg,bandgap_Eg_eV,ridge,family,ribbon_rect_pore,88,Strain_Edge_1pt,Local_Physics,0.615813983991191,37.214446470611314
+Study4_NPG_Eg,bandgap_Eg_eV,ridge,family,ribbon_rect_pore,88,Slab_2PS_Rad,TwoPoint_MKS,0.4820171076674092,29.128925807999003
+Study4_NPG_Eg,bandgap_Eg_eV,ridge,family,ribbon_rect_pore,88,Slab_2PS_Harm,TwoPoint_MKS,0.46715707820705193,28.23091474413839
+Study4_NPG_Eg,bandgap_Eg_eV,ridge,family,ribbon_based,80,Geom_0,Local_Physics,0.09395677122433622,6.618701655149696
+Study4_NPG_Eg,bandgap_Eg_eV,ridge,family,ribbon_based,80,Strain_Edge_1pt,Local_Physics,0.2569323572504234,18.0993726799588
+Study4_NPG_Eg,bandgap_Eg_eV,ridge,family,ribbon_based,80,Slab_2PS_Rad,TwoPoint_MKS,0.4053121743395992,28.551857670253604
+Study4_NPG_Eg,bandgap_Eg_eV,ridge,family,ribbon_based,80,Slab_2PS_Harm,TwoPoint_MKS,0.6633636831860745,46.730067994637906
+Study4_NPG_Eg,bandgap_Eg_eV,ridge,family,graphene_based,36,Geom_0,Local_Physics,0.12557820513058998,6.88539314569854
+Study4_NPG_Eg,bandgap_Eg_eV,ridge,family,graphene_based,36,Strain_Edge_1pt,Local_Physics,0.6903950026047776,37.854028999826085
+Study4_NPG_Eg,bandgap_Eg_eV,ridge,family,graphene_based,36,Slab_2PS_Rad,TwoPoint_MKS,0.3578464595940887,19.620550855456013
+Study4_NPG_Eg,bandgap_Eg_eV,ridge,family,graphene_based,36,Slab_2PS_Harm,TwoPoint_MKS,0.6500152608044805,35.64002699901936
+Study4_NPG_Eg,bandgap_Eg_eV,xgb,family,ribbon_rect_pore,88,Geom_0,Local_Physics,0.05647828429937363,19.956602660316264
+Study4_NPG_Eg,bandgap_Eg_eV,xgb,family,ribbon_rect_pore,88,Strain_Edge_1pt,Local_Physics,0.06576264649629593,23.23723219106308
+Study4_NPG_Eg,bandgap_Eg_eV,xgb,family,ribbon_rect_pore,88,Slab_2PS_Rad,TwoPoint_MKS,0.0920461118221283,32.52449508423942
+Study4_NPG_Eg,bandgap_Eg_eV,xgb,family,ribbon_rect_pore,88,Slab_2PS_Harm,TwoPoint_MKS,0.06871846318244934,24.28167006438124
+Study4_NPG_Eg,bandgap_Eg_eV,xgb,family,ribbon_based,80,Geom_0,Local_Physics,0.050981901586055756,12.479679889305471
+Study4_NPG_Eg,bandgap_Eg_eV,xgb,family,ribbon_based,80,Strain_Edge_1pt,Local_Physics,0.0808856412768364,19.79971086547709
+Study4_NPG_Eg,bandgap_Eg_eV,xgb,family,ribbon_based,80,Slab_2PS_Rad,TwoPoint_MKS,0.17786863446235657,43.53983573349542
+Study4_NPG_Eg,bandgap_Eg_eV,xgb,family,ribbon_based,80,Slab_2PS_Harm,TwoPoint_MKS,0.09878312796354294,24.18077351172202
+Study4_NPG_Eg,bandgap_Eg_eV,xgb,family,graphene_based,36,Geom_0,Local_Physics,0.03343906253576279,13.709210626131533
+Study4_NPG_Eg,bandgap_Eg_eV,xgb,family,graphene_based,36,Strain_Edge_1pt,Local_Physics,0.06486747413873672,26.594102774322774
+Study4_NPG_Eg,bandgap_Eg_eV,xgb,family,graphene_based,36,Slab_2PS_Rad,TwoPoint_MKS,0.10692188143730164,43.83539734699666
+Study4_NPG_Eg,bandgap_Eg_eV,xgb,family,graphene_based,36,Slab_2PS_Harm,TwoPoint_MKS,0.03868834301829338,15.861289252549033
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,ridge,family,ribbon_rect_pore,44,Geom_0,Local_Physics,0.0019434658676771896,7.534587021236459
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,ridge,family,ribbon_rect_pore,44,Strain_Edge_1pt,Local_Physics,0.006716909618779463,26.04066316686158
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,ridge,family,ribbon_rect_pore,44,Slab_2PS_Rad,TwoPoint_MKS,0.00958952256741092,37.177443390155645
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,ridge,family,ribbon_rect_pore,44,Slab_2PS_Harm,TwoPoint_MKS,0.007544028835548836,29.247306421746323
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,ridge,family,ribbon_based,40,Geom_0,Local_Physics,0.0008599537415329558,5.821535768090872
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,ridge,family,ribbon_based,40,Strain_Edge_1pt,Local_Physics,0.0039678763363123586,26.860902976045182
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,ridge,family,ribbon_based,40,Slab_2PS_Rad,TwoPoint_MKS,0.006369149911194175,43.1165447972282
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,ridge,family,ribbon_based,40,Slab_2PS_Harm,TwoPoint_MKS,0.0035749595092378025,24.201016458635745
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,ridge,family,graphene_based,18,Geom_0,Local_Physics,0.0008779935705726911,4.360632236907399
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,ridge,family,graphene_based,18,Strain_Edge_1pt,Local_Physics,0.0077466681941137944,38.474508456643754
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,ridge,family,graphene_based,18,Slab_2PS_Rad,TwoPoint_MKS,0.006217862141969643,30.881558828766057
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,ridge,family,graphene_based,18,Slab_2PS_Harm,TwoPoint_MKS,0.005292023628482313,26.283300477682804
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,xgb,family,ribbon_rect_pore,44,Geom_0,Local_Physics,0.00033802821417339146,5.5397618810169
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,xgb,family,ribbon_rect_pore,44,Strain_Edge_1pt,Local_Physics,0.003531503491103649,57.875903851797744
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,xgb,family,ribbon_rect_pore,44,Slab_2PS_Rad,TwoPoint_MKS,0.0016807111678645015,27.544267816529718
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,xgb,family,ribbon_rect_pore,44,Slab_2PS_Harm,TwoPoint_MKS,0.0005516117089428008,9.040066450655642
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,xgb,family,ribbon_based,40,Geom_0,Local_Physics,0.00021271765581332147,2.4472998936074633
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,xgb,family,ribbon_based,40,Strain_Edge_1pt,Local_Physics,0.00527461152523756,60.683990593911865
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,xgb,family,ribbon_based,40,Slab_2PS_Rad,TwoPoint_MKS,0.002810623263940215,32.33599951311981
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,xgb,family,ribbon_based,40,Slab_2PS_Harm,TwoPoint_MKS,0.00039398009539581835,4.532709999360862
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,xgb,family,graphene_based,18,Geom_0,Local_Physics,0.00027436140226200223,4.6592557684138365
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,xgb,family,graphene_based,18,Strain_Edge_1pt,Local_Physics,0.00353377778083086,60.011263879989016
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,xgb,family,graphene_based,18,Slab_2PS_Rad,TwoPoint_MKS,0.0014768238179385662,25.07969355722375
+Study4_NPG_phDOS,Cv_300K_kB_per_atom,xgb,family,graphene_based,18,Slab_2PS_Harm,TwoPoint_MKS,0.0006035611731931567,10.249786794373398
+Study4_NPG_phDOS,omega_rms_THz,ridge,family,ribbon_rect_pore,44,Geom_0,Local_Physics,0.411875166980392,19.349411108316158
+Study4_NPG_phDOS,omega_rms_THz,ridge,family,ribbon_rect_pore,44,Strain_Edge_1pt,Local_Physics,1.4234445734989838,66.87175253720702
+Study4_NPG_phDOS,omega_rms_THz,ridge,family,ribbon_rect_pore,44,Slab_2PS_Rad,TwoPoint_MKS,0.20359819764126044,9.564803957361429
+Study4_NPG_phDOS,omega_rms_THz,ridge,family,ribbon_rect_pore,44,Slab_2PS_Harm,TwoPoint_MKS,0.08970067809850434,4.214032397115411
+Study4_NPG_phDOS,omega_rms_THz,ridge,family,ribbon_based,40,Geom_0,Local_Physics,0.4406438805150854,18.80719402072264
+Study4_NPG_phDOS,omega_rms_THz,ridge,family,ribbon_based,40,Strain_Edge_1pt,Local_Physics,1.6398350514594562,69.99006984671799
+Study4_NPG_phDOS,omega_rms_THz,ridge,family,ribbon_based,40,Slab_2PS_Rad,TwoPoint_MKS,0.18297239490005293,7.80947491497903
+Study4_NPG_phDOS,omega_rms_THz,ridge,family,ribbon_based,40,Slab_2PS_Harm,TwoPoint_MKS,0.07950254508293164,3.3932612175803385
+Study4_NPG_phDOS,omega_rms_THz,ridge,family,graphene_based,18,Geom_0,Local_Physics,0.5508530186518025,17.999785158464793
+Study4_NPG_phDOS,omega_rms_THz,ridge,family,graphene_based,18,Strain_Edge_1pt,Local_Physics,1.8723455122489376,61.18114237692816
+Study4_NPG_phDOS,omega_rms_THz,ridge,family,graphene_based,18,Slab_2PS_Rad,TwoPoint_MKS,0.5496028552894359,17.9589345664309
+Study4_NPG_phDOS,omega_rms_THz,ridge,family,graphene_based,18,Slab_2PS_Harm,TwoPoint_MKS,0.08752968888797179,2.8601378981761525
+Study4_NPG_phDOS,omega_rms_THz,xgb,family,ribbon_rect_pore,44,Geom_0,Local_Physics,1.3313933610916138,62.97249526378425
+Study4_NPG_phDOS,omega_rms_THz,xgb,family,ribbon_rect_pore,44,Strain_Edge_1pt,Local_Physics,0.6929831504821777,32.7768482530524
+Study4_NPG_phDOS,omega_rms_THz,xgb,family,ribbon_rect_pore,44,Slab_2PS_Rad,TwoPoint_MKS,0.08445920795202255,3.9947676082603913
+Study4_NPG_phDOS,omega_rms_THz,xgb,family,ribbon_rect_pore,44,Slab_2PS_Harm,TwoPoint_MKS,0.005410119891166687,0.2558888749029568
+Study4_NPG_phDOS,omega_rms_THz,xgb,family,ribbon_based,40,Geom_0,Local_Physics,1.4587777853012085,62.64248693431085
+Study4_NPG_phDOS,omega_rms_THz,xgb,family,ribbon_based,40,Strain_Edge_1pt,Local_Physics,0.7737001180648804,33.224045516258435
+Study4_NPG_phDOS,omega_rms_THz,xgb,family,ribbon_based,40,Slab_2PS_Rad,TwoPoint_MKS,0.09045419842004776,3.884262565399178
+Study4_NPG_phDOS,omega_rms_THz,xgb,family,ribbon_based,40,Slab_2PS_Harm,TwoPoint_MKS,0.005803324747830629,0.24920498403153318
+Study4_NPG_phDOS,omega_rms_THz,xgb,family,graphene_based,18,Geom_0,Local_Physics,1.9020555019378662,62.99236511869969
+Study4_NPG_phDOS,omega_rms_THz,xgb,family,graphene_based,18,Strain_Edge_1pt,Local_Physics,0.986328661441803,32.66527980139352
+Study4_NPG_phDOS,omega_rms_THz,xgb,family,graphene_based,18,Slab_2PS_Rad,TwoPoint_MKS,0.1239982545375824,4.1065801265814
+Study4_NPG_phDOS,omega_rms_THz,xgb,family,graphene_based,18,Slab_2PS_Harm,TwoPoint_MKS,0.007119228597730398,0.2357749533254005

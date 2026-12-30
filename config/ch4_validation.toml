@@ -1,0 +1,156 @@
+# Chapter 4 validation settings: the one place these numbers live.
+#
+# To change a choice and redo the analysis:
+#   1. edit a value below (or copy this file and point ATOMMKS_CH4_CONFIG at the copy);
+#   2. rerun, in code/atomMKS:
+#        uv run pytest -m "slow or not slow"                 # tests T1-T10
+#        uv run python scripts/ch4/geometry_core_checks.py    # six-framework table
+#      and any later Chapter 4 script (Zeo++ table, descriptors), which read this file too.
+# Every output records this file's SHA-256 and the reference mode it used.
+
+[geometry]
+# Hard-sphere radii in Å. Si and O 1.35: the IZA convention. H 1.20: slab silanols.
+radii_A = { Si = 1.35, O = 1.35, H = 1.20 }
+r_cut_A = 12.0
+h_production_A = 0.1        # grid spacing for descriptor runs and T8
+h_validation_A = 0.05       # grid spacing for the Zeo++ validation table
+h_convergence_A = [0.2, 0.1, 0.05]   # T7
+bisection_tol_r_A = 0.005   # bisection resolution on the sphere radius (diameter resolution 0.01 Å)
+
+[refinement]
+# Queue A1b (Apaar, 2026-11-29, "fix both together"): diameters refined off the voxel grid.
+# Read by atommks.bottleneck (PLD) and atommks.geometry.lcd (LCD) through ch4_config.
+# Method: atommks/bottleneck.py module docstring; logbook/2026-11-29_A1b-refinement.md.
+pld_refine = true             # false: grid-only PLD, the A1/A2 behaviour (kept for comparison)
+pld_k_spheres = 16            # nearest atoms searched for the exact three-sphere saddle of a window
+pld_search_radius_h = 3.0     # exact saddles farther than max(this many h, pld_search_radius_min_A)
+pld_search_radius_min_A = 0.6 # from the grid pass are not used (the pass drifts along flat channels)
+pld_window_exclusion_h = 4.0  # boundary pairs within this many h of a refined window are that window
+pld_max_windows = 20000       # safety cap per structure; edges past it keep their grid value (flagged)
+lcd_top_voxels = 5            # Nelder-Mead seeds: the highest voxels (the A1/A2 rule) ...
+lcd_local_maxima = true       # ... plus every grid local maximum within one voxel half-diagonal of the top
+lcd_max_seeds = 64            # cap on the number of seeds, highest first
+
+[channel]
+# Spec §4.4 (queue A3): one channel per structure and direction, read by atommks.channel through
+# ChannelSettings.from_config. Method: atommks/channel.py module docstring.
+floor_offset_h = 1.0           # path nodes have F >= PLD/2 - floor_offset_h * h (spec: r* - h)
+cost_floor_A = 0.05            # F is floored at this in the step cost length * (F_u^-2 + F_v^-2) / 2 (spec)
+slab_margin_radius_A = 1.35    # slab: layers kept from (lower plane - m) to (upper plane + m), with
+slab_margin_extra_A = 2.0      #   m = min(half the vacuum, PLD/2 + slab_margin_radius_A + slab_margin_extra_A) (spec)
+slab_trim_open_layer = false   # true: start at the fully open vacuum layer nearest the slab instead (halves the
+                               #   graph of big slabs, but moves near-tie paths: SOF [1,1,1] tortuosity 1.118 -> 1.155)
+profile_spacing_A = 0.1        # the radius profile is F resampled at this arc-length step (spec)
+closed_loop = true             # bulk: close the path on the image of its own first voxel, so its length is one
+                               #   period of the channel (the spec's open segment is not, in tilted cells)
+recut_passes = 2               # bulk: re-cut at the loop's midpoint and re-close, up to this many times, while
+                               #   the loop's cost drops (frees the start point fixed by the first cut)
+smooth_half_width_voxels = 5   # arc length is measured after a moving average over 2k + 1 path voxels ...
+smooth_passes = 2              # ... applied this many times: removes the 26-neighbour staircase, which inflates
+                               #   the length of a straight channel by up to 18% in a skewed grid (0: raw path)
+loop_search = 3                # |coefficients| searched over the loop lattice for the channel's period vector
+recell_search = 2              # |coefficients| searched to complete a basis when re-celling along an off-axis channel
+
+[descriptors]
+# Spec §4.5 (queue A3): atommks.descriptors.describe.
+probe_radii_A = [1.0, 1.5, 2.0]   # accessible_fraction: voxels with F >= r_probe in a component that winds
+histogram_range_A = [0.0, 20.0]   # distance_histogram: 2F over voxels with F > 0 (not a pore-size distribution)
+histogram_bin_A = 0.2
+
+[slab]
+# Spec §4.3. prepare_slab lengthens c along the slab normal until the free vacuum (gap between
+# the outermost sphere surfaces, using radii_A) is at least this.
+min_vacuum_A = 15.0
+
+[cells]
+# A cell counts as orthogonal when all three angles are within this of 90°. 0.001° matches the
+# IZA CIFs' printed precision (T10 uses the same split: 136 orthogonal, 95 not). The slab vacuum
+# report also gives counts at audit_angle_tol_deg, the threshold of the 2026-11-28 review audit
+# (scratch/review_2026-11-28_checks/slab_cell_audit.py), to check its numbers.
+orthogonal_angle_tol_deg = 0.001
+audit_angle_tol_deg = 0.5
+
+[zeopp]
+# Zeo++ settings for the reference table (spec §6.2): network -ha <setting> -r <radii file> -resex.
+# The radii file is written from geometry.radii_A. "DEF" is what a bare -ha selects.
+high_accuracy = "DEF"
+
+[poreblazer]
+# PoreBlazer v4.0 settings for the second Gate 0 reference (spec §6.2; queue A2b), read by
+# scripts/ch4/poreblazer_reference.py. PoreBlazer treats each atom as a hard sphere of diameter
+# sigma (poreblazer.f90:504 "rdist2 < 0.25*asigma2" is overlap; :514 surface distance
+# = d - 0.5*sigma), so the script writes an atom-types file with sigma = 2 x geometry.radii_A.
+# epsilon and mass per element are UFF's (used only for the helium volume and the density).
+image = "poreblazer:v4.0-32e5899"   # built from code/third_party/poreblazer/Dockerfile
+cube_size_A = 0.2                   # PoreBlazer's grid ("cubelet") size; upstream default 0.2
+# PLD, LCD and D are final once the limiting-diameter step ends (stdout "Step 3/10"); the later
+# surface-area / PSD / volume steps do not change them and take hours on the largest cells.
+stop_after_limiting_diameter = true
+uff_epsilon_K = { Si = 202.15, O = 30.2, H = 22.14 }
+uff_mass = { Si = 28.085, O = 16.0, H = 1.0 }
+# The other defaults.dat lines, as upstream ships them (they do not enter PLD or LCD):
+helium = [2.58, 10.22, 298.0, 12.8]  # sigma (Å), epsilon (K), temperature (K), cutoff (Å)
+nitrogen_sigma_A = 3.314
+surface_samples_per_atom = 500
+psd = [20.0, 0.25]                   # largest anticipated pore diameter, bin size (Å)
+seed = 21908391
+visualisation = 0
+
+[mofography]
+# mofography settings for the third Gate 0 reference (spec §6.2; queue A2b), read by
+# scripts/ch4/mofography_reference.py. Radii are passed per atom from geometry.radii_A as the
+# `radii` array of dgrid_from_atoms_rust (mofography/rust_fun.py:48), so mofography's own
+# van der Waals table is never used.
+image = "mofography:1ac1059"        # built from code/third_party/mofography/Dockerfile
+spacing_A = 0.1                     # dgrid_from_atoms_rust spacing (spec §6.2)
+# do_periodic_segmentation_rust arguments: the values get_pore_dia_mgr_winding passes when it
+# segments by itself (mofography/winding_percolation.py:1344-1355), so results match that call.
+mask_thickness_A = 0.05
+h_A = 0.2
+threshold_abs_A = 1.5
+min_distance_A = 1.5
+extra_padding_A = 2.0
+include_dangling = true             # get_pore_dia_mgr_winding defaults
+expand_components = true
+rayon_threads = 1                   # per process; processes are set on the command line
+
+[reference]
+# Which numbers T8 (and A2's comparison with published values) treats as the answer.
+#   "geometry_1.35" : the IZA page values minus iza_offset_A. On the six frameworks below this
+#                     equals the grid-free 1.35 Å hard-sphere value of the IZA CIFs to about
+#                     0.005 Å, and equals the IZA-style columns archived in
+#                     archive/.../master-pld/PLD_list_zeo_hal.csv. Chosen by Apaar, 2026-11-29.
+#   "iza_page"      : the IZA page values exactly as printed (iza_offset_A ignored).
+# If radii_A changes, "geometry_1.35" no longer describes these numbers; recompute the offset.
+mode = "geometry_1.35"
+iza_offset_A = 0.06
+
+[reference.iza_page]
+# Included sphere; free sphere along a, b, c (Å), from
+# https://europe.iza-structure.org/IZA-SC/framework.php?ID=<n> (MFI 149, LTA 138, FAU 93, CHA 65,
+# DDR 70, AFI 25), read 2026-11-28 twice, independently. Every CIF in datasets/iza_zeolites has
+# the page's cell and 3 x FD x V atoms (logbook A1).
+MFI = [6.36, 4.70, 4.46, 4.46]
+LTA = [11.05, 4.21, 4.21, 4.21]
+FAU = [11.24, 7.35, 7.35, 7.35]
+CHA = [7.37, 3.72, 3.72, 3.72]
+DDR = [7.66, 3.65, 3.65, 2.63]
+AFI = [8.30, 2.22, 2.22, 7.42]
+
+[tolerances]
+# Pass conditions, in Å unless noted. Spec: notes/ch4_atommks_rebuild_spec.md §5 and §6.2.
+T2_T3_known_crystal_A = 0.2     # T2 within 0.2; T3 within 2h of T2
+T4_slab_known_crystal_A = 0.2   # T4: pld_through (and lcd_slab) of the simple-cubic slab within this of the bulk value
+T4_thickness_h = 1.0            # T4: thickness within this many h of 2a
+T4_cells_agree_h = 2.0          # T4: plain and tilted-c cells agree within this many h
+T4_lcd_slab_exact_A = 0.001     # A1c: refined lcd_slab of the simple-cubic slab equals the bulk cavity 2(a sqrt(3)/2 - r)
+T7_spacing_agreement_A = 0.01   # T7: LCD and each PLD_i agree across h_convergence within this (Apaar, 2026-11-29; replaces "successive differences shrink", which compared floating-point noise once PLD was refined)
+T8_published_A = 0.2            # T8: every value within this of the reference, at h_production
+zeopp_diameter_A = 0.15         # A2: |atomMKS - Zeo++| for a diameter to count as agreeing
+zeopp_fraction_within = 0.95    # A2: share of diameters that must agree
+zeopp_channel_agreement = 0.99  # A2: share of axes with the same channel / no-channel verdict
+reference_tools_diameter_A = 0.15  # A2b: |a - b| for a diameter to agree, for PoreBlazer and mofography (and their pairs with Zeo++); same value as zeopp_diameter_A
+A1b_controls_vs_zeopp_A = 0.002
+T9_profile_vs_pld_h = 2.0       # T9: |2 min(profile) - PLD| within this many h
+T9_tortuosity = 0.02            # T9: simple cubic tortuosity within this of 1.00
+T9_translation_h = 2.0          # T9: profile (pointwise) and its statistics change by at most this many h under translation  # A1b: refined PLD_i against Zeo++ on the ten frameworks that exposed refinement failures (h_production)

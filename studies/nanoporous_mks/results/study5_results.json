@@ -1,0 +1,18 @@
+{
+  "date_utc": "2026-12-29T20:20:04.147166+00:00",
+  "script": "code/nanoporous_mks/study5_attribution.py",
+  "elapsed_s": 441.4,
+  "n_coalition_rows": 142,
+  "n_urs_rows": 74,
+  "n_orth_rows": 11,
+  "n_regime_rows": 270,
+  "lag_spectra_keys": [
+    "study1_puregeom_CH4_1bar",
+    "study1_puregeom_CO2_1bar",
+    "study1_full_CH4_1bar",
+    "study1_full_CH4_10bar",
+    "study1_full_CO2_1bar",
+    "study1_full_CO2_10bar",
+    "study3_mof_xe_pes2ps"
+  ]
+}
